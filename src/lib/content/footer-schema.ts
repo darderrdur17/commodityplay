@@ -87,6 +87,21 @@ function normalizeFooterLink(link: FooterLinkItem): FooterLinkItem {
   if (/^faq$/i.test(label) && /^\/faq\/?$/.test(link.href.trim())) {
     return { ...link, href: FAQ_SECTION_HREF };
   }
+  /**
+   * Team/Enterprise Licenses opens the Contact Us form, just like Be a Partner.
+   * The live `site-footer` payload still stores this entry as a dead
+   * `mailto:` link (Frances renamed the label to "Enterprise Licenses" in
+   * Admin → Content), and CMS values beat repo defaults — so editing
+   * `DEFAULT_SITE_FOOTER` alone would never reach production. Repair the href
+   * and action at read time, as the Job Board / FAQ rules above do.
+   *
+   * Idempotent: the rule keys off the label only, so it holds no matter how
+   * many times the payload is read, and the stored label is preserved —
+   * Frances's "Enterprise Licenses" copy survives untouched.
+   */
+  if (/^(team|enterprise) licenses$/i.test(label)) {
+    return { ...link, href: "#contact", action: "contact" };
+  }
   // Always a real page — never inherit CMS "contact" action from Support/Partner copies.
   if (/^be a mentor$/i.test(label)) {
     return { ...BE_A_MENTOR_LINK };

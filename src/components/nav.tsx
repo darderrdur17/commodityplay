@@ -15,8 +15,8 @@ import { memberMayAccessCareerPlaybook } from "@/lib/dashboard-module-visibility
 import { NAV_HEIGHT, NAV_OFFSET, NAV_HEIGHT_PX } from "@/lib/layout-constants";
 
 const NAV_LINKS = [
-  { key: "career", label: "Career", href: "/?track=career" },
-  { key: "sales", label: "Sales", href: "/?track=sales" },
+  { key: "career", label: "For Learners", href: "/?track=career" },
+  { key: "sales", label: "For Sales", href: "/?track=sales" },
   { key: "playbook", label: "Playbook", href: "/playbook" },
   { key: "mentor-connect", label: "Mentor Connect", href: "/mentor-connect" },
   { key: "glossary", label: "Glossary", href: "/glossary" },

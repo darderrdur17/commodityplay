@@ -6,6 +6,7 @@ import {
   AlertCircle, Users, TrendingUp, Check, Download, Star,
   ChevronDown,
 } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Reveal, StaggerChildren, StaggerItem } from "@/components/animations";
 import { SectionCategoryLabel } from "@/components/landing/section-category-label";
@@ -36,6 +37,109 @@ import { starterSignupHref } from "@/lib/signup-routes";
 const SALES_COLOR = "#0F766E";
 
 const PROBLEM_ICONS = [AlertCircle, Users, TrendingUp] as const;
+
+type SalesProblemCard = LandingContent["sales"]["problem"]["cards"][number];
+
+/**
+ * The three "problem" cards used to show their full descriptions up front.
+ * Each description now sits behind a chevron button, following the accessible
+ * accordion pattern in chapter-accordion.tsx (rotating chevron, aria-expanded /
+ * aria-controls, role="region" + aria-labelledby, AnimatePresence).
+ *
+ * The ID-bearing region is ALWAYS rendered — only its inner content is
+ * animated — so `aria-controls` / `aria-labelledby` never point at an element
+ * that disappears while the button is still on screen. Collapsing a card must
+ * not leave a dangling ID reference.
+ */
+function ProblemAccordionItem({
+  card,
+  Icon,
+  isOpen,
+  onToggle,
+  buttonId,
+  panelId,
+}: {
+  card: SalesProblemCard;
+  Icon: (typeof PROBLEM_ICONS)[number];
+  isOpen: boolean;
+  onToggle: () => void;
+  buttonId: string;
+  panelId: string;
+}) {
+  return (
+    <div className="rounded-xl border border-border bg-white p-6 h-full hover:border-teal-200 hover:-translate-y-1 transition-all">
+      <div
+        className="w-10 h-10 rounded-lg flex items-center justify-center mb-4"
+        style={{ background: "#CCFBF1", color: SALES_COLOR }}
+      >
+        <Icon className="w-5 h-5" aria-hidden />
+      </div>
+      <h3 className="font-serif font-semibold text-gray-900">
+        <button
+          type="button"
+          id={buttonId}
+          onClick={onToggle}
+          aria-expanded={isOpen}
+          aria-controls={panelId}
+          className="w-full flex items-start justify-between gap-2 text-left hover:text-teal-800 transition-colors"
+        >
+          <span>{card.title}</span>
+          <ChevronDown
+            aria-hidden
+            className={cn(
+              "w-4 h-4 text-muted-fg shrink-0 mt-1 transition-transform duration-200",
+              isOpen && "rotate-180"
+            )}
+          />
+        </button>
+      </h3>
+      {/* Stable IDs live on this always-present wrapper, NOT on the animated
+          content, so the button's ARIA references resolve in every state. */}
+      <div
+        id={panelId}
+        role="region"
+        aria-labelledby={buttonId}
+        aria-hidden={!isOpen}
+        className="overflow-hidden"
+      >
+        <AnimatePresence initial={false}>
+          {isOpen && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.2, ease: "easeInOut" }}
+            >
+              <p className="text-sm text-muted-fg leading-relaxed pt-3">{card.desc}</p>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </div>
+  );
+}
+
+function ProblemAccordion({ cards }: { cards: SalesProblemCard[] }) {
+  /** All three problems start collapsed — user expands on tap/click. */
+  const [openIndex, setOpenIndex] = useState<number | null>(null);
+
+  return (
+    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      {cards.map((card, i) => (
+        <Reveal key={`${card.title}-${i}`} delay={i * 0.1}>
+          <ProblemAccordionItem
+            card={card}
+            Icon={PROBLEM_ICONS[i % PROBLEM_ICONS.length]}
+            buttonId={`sales-problem-${i}-btn`}
+            panelId={`sales-problem-${i}-panel`}
+            isOpen={openIndex === i}
+            onToggle={() => setOpenIndex((prev) => (prev === i ? null : i))}
+          />
+        </Reveal>
+      ))}
+    </div>
+  );
+}
 
 type SalesLearnItem = LandingContent["sales"]["learn"]["items"][number];
 
@@ -194,22 +298,7 @@ export function SalesLandingPanel({
             {content.problem.description}
           </p>
         </Reveal>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {content.problem.cards.map((p, i) => {
-            const Icon = PROBLEM_ICONS[i % PROBLEM_ICONS.length];
-            return (
-            <Reveal key={`${p.title}-${i}`} delay={i * 0.1}>
-              <div className="rounded-xl border border-border bg-white p-6 h-full hover:border-teal-200 hover:-translate-y-1 transition-all">
-                <div className="w-10 h-10 rounded-lg flex items-center justify-center mb-4" style={{ background: "#CCFBF1", color: SALES_COLOR }}>
-                  <Icon className="w-5 h-5" />
-                </div>
-                <h3 className="font-serif font-semibold text-gray-900 mb-2">{p.title}</h3>
-                <p className="text-sm text-muted-fg leading-relaxed">{p.desc}</p>
-              </div>
-            </Reveal>
-            );
-          })}
-        </div>
+        <ProblemAccordion cards={content.problem.cards} />
       </section>
 
       {/* What you'll learn */}
