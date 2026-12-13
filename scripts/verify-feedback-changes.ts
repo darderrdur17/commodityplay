@@ -4963,6 +4963,117 @@ async function verifySalesLandingRoute() {
   );
 }
 
+/**
+ * Guards for Frances's incremental copy/UX batch:
+ *  1. Enterprise/Team Licenses footer link -> Contact Us form
+ *  2. Signup career title "Build a Career" -> "Learn the Trade"
+ *  3. Nav labels Career/Sales -> For Learners/For Sales
+ *  4. Sales landing problem-card paragraphs -> accessible accordion dropdowns
+ *  5. Pricing CAREER tab label "Career" -> "Learner"
+ */
+function verifyFrancesCopyBatch() {
+  const read = (relativePath: string) =>
+    fs.readFileSync(path.join(process.cwd(), relativePath), "utf8");
+
+  // 1 — Footer licenses link: default seed + both stale CMS label variants.
+  const seeded = mergeSiteFooterContent({}).columns.access.find((l) =>
+    /^(team|enterprise) licenses$/i.test(l.label)
+  );
+  ok(
+    "Copy batch: seeded Team Licenses link opens the Contact Us form",
+    seeded?.href === "#contact" && seeded?.action === "contact",
+    seeded ? `${seeded.label} -> ${seeded.href} (${seeded.action})` : "missing"
+  );
+
+  const licensesFromCms = (label: string) =>
+    mergeSiteFooterContent({
+      columns: {
+        ...DEFAULT_SITE_FOOTER.columns,
+        access: DEFAULT_SITE_FOOTER.columns.access.map((link) =>
+          /^(team|enterprise) licenses$/i.test(link.label)
+            ? { ...link, label, href: "mailto:hello@commodityplay.com", action: "mailto" as const }
+            : link
+        ),
+      },
+    }).columns.access.find((l) => /^(team|enterprise) licenses$/i.test(l.label));
+
+  const teamCms = licensesFromCms("Team Licenses");
+  ok(
+    "Copy batch: stale CMS 'Team Licenses' mailto is repaired to the contact form",
+    teamCms?.href === "#contact" && teamCms?.action === "contact"
+  );
+  const enterpriseCms = licensesFromCms("Enterprise Licenses");
+  ok(
+    "Copy batch: stale CMS 'Enterprise Licenses' mailto is repaired to contact, label preserved",
+    enterpriseCms?.href === "#contact" &&
+      enterpriseCms?.action === "contact" &&
+      enterpriseCms?.label === "Enterprise Licenses"
+  );
+
+  // 2 — Signup career title (code constant, not CMS).
+  const trackSrc = read("src/data/track-selection.ts");
+  ok(
+    "Copy batch: career track title is 'Learn the Trade'",
+    trackSrc.includes('title: "Learn the Trade"')
+  );
+  ok(
+    "Copy batch: career caption and Sales title are unchanged",
+    trackSrc.includes('caption: "Break in or moving up and within industry"') &&
+      trackSrc.includes('title: "Sell into Firms"')
+  );
+  ok(
+    "Copy batch: the signup form still renders TRACK_SELECTION.career.title",
+    read("src/app/(auth)/signup/page.tsx").includes("TRACK_SELECTION.career.title")
+  );
+
+  // 3 — Nav labels (keys and hrefs must stay intact).
+  const navSrc = read("src/components/nav.tsx");
+  ok(
+    "Copy batch: nav labels are 'For Learners' / 'For Sales' with unchanged keys and hrefs",
+    navSrc.includes('{ key: "career", label: "For Learners", href: "/?track=career" }') &&
+      navSrc.includes('{ key: "sales", label: "For Sales", href: "/?track=sales" }')
+  );
+
+  // 4 — Sales landing problem cards as an accessible accordion.
+  const salesSrc = read("src/components/landing/sales-landing-panel.tsx");
+  const itemStart = salesSrc.indexOf("function ProblemAccordionItem");
+  const itemEnd = salesSrc.indexOf("function ProblemAccordion(");
+  const problemItem =
+    itemStart >= 0 && itemEnd > itemStart ? salesSrc.slice(itemStart, itemEnd) : "";
+  ok(
+    "Copy batch: sales problem cards render as an accessible accordion",
+    salesSrc.includes("<ProblemAccordion cards={content.problem.cards} />") &&
+      problemItem.includes("aria-expanded={isOpen}") &&
+      problemItem.includes("aria-controls={panelId}") &&
+      problemItem.includes("aria-labelledby={buttonId}") &&
+      problemItem.includes('role="region"') &&
+      problemItem.includes("<AnimatePresence") &&
+      problemItem.includes("rotate-180")
+  );
+  ok(
+    "Copy batch: accordion panel IDs exist outside the AnimatePresence branch (no dangling aria refs)",
+    problemItem.includes("id={panelId}") &&
+      problemItem.indexOf("id={panelId}") < problemItem.indexOf("<AnimatePresence") &&
+      problemItem.indexOf("aria-controls={panelId}") < problemItem.indexOf("<AnimatePresence") &&
+      problemItem.indexOf("aria-labelledby={buttonId}") < problemItem.indexOf("<AnimatePresence")
+  );
+  ok(
+    "Copy batch: sales problem descriptions are hidden until expanded (no always-visible paragraph)",
+    !salesSrc.includes("{p.desc}") &&
+      problemItem.includes("{card.desc}") &&
+      problemItem.indexOf("{card.desc}") > problemItem.indexOf("<AnimatePresence")
+  );
+
+  // 5 — Pricing CAREER tab label.
+  const switcherSrc = read("src/components/pricing/track-switcher.tsx");
+  ok(
+    "Copy batch: pricing CAREER tab label is 'Learner' (Sales and notes unchanged)",
+    switcherSrc.includes('{ key: "CAREER", label: "Learner" }') &&
+      switcherSrc.includes('{ key: "SALES", label: "Sales" }') &&
+      switcherSrc.includes("Your account is on the Career track")
+  );
+}
+
 void verifyPdfStampWrites()
   .then(() => verifyCountryWaitlistCms())
   .then(() => verifySalesNudgesTweaks())
@@ -4978,6 +5089,9 @@ void verifyPdfStampWrites()
     verifyAuditFixes();
   })
   .then(() => verifySalesLandingRoute())
+  .then(() => {
+    verifyFrancesCopyBatch();
+  })
   .then(() => {
     console.log(failed === 0 ? "\n✅ All feedback/CMS checks passed." : `\n❌ ${failed} check(s) failed.`);
     process.exit(failed === 0 ? 0 : 1);

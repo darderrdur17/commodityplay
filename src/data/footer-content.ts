@@ -1,5 +1,5 @@
 import { CAREER_PRICING_HREF, SALES_PRICING_HREF } from "@/lib/pricing-routes";
-import { BRAND_EMAIL_HELLO, BRAND_EMAIL_SUPPORT } from "@/lib/brand";
+import { BRAND_EMAIL_SUPPORT } from "@/lib/brand";
 import { DEFAULT_LEGAL_PAGES, type FooterLegalPages } from "@/data/legal-content";
 
 export type FooterLinkAction = "link" | "contact" | "mailto";
@@ -69,7 +69,10 @@ export const DEFAULT_SITE_FOOTER: SiteFooterContent = {
       { label: "Be a Member", href: CAREER_PRICING_HREF },
       { label: "Be a Mentor", href: "/mentor-apply" },
       { label: "Be a Partner", href: "#contact", action: "contact" },
-      { label: "Team Licenses", href: `mailto:${BRAND_EMAIL_HELLO}`, action: "mailto" },
+      // Opens the Contact Us form, same as Be a Partner. Kept in sync with the
+      // read-time normalizer in normalizeFooterLink (which also repairs the
+      // stale CMS "Enterprise Licenses" mailto label).
+      { label: "Team Licenses", href: "#contact", action: "contact" },
       { label: "Sign Up", href: "/signup" },
       { label: "Login", href: "/login" },
       { label: "Support", href: "#contact", action: "contact" },

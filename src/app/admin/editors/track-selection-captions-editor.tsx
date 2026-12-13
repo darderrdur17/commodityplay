@@ -39,7 +39,7 @@ export function TrackSelectionCaptionsEditor({
   return (
     <div className="space-y-6">
       <p className="text-sm text-muted-fg leading-relaxed">
-        Subtitle under &ldquo;Build a Career&rdquo; / &ldquo;Sell into Firms&rdquo; on signup, onboarding, and the
+        Subtitle under &ldquo;Learn the Trade&rdquo; / &ldquo;Sell into Firms&rdquo; on signup, onboarding, and the
         starter-pack modal.
       </p>
 

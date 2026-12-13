@@ -40,7 +40,7 @@ export interface TrackSwitcherProps {
 }
 
 const TRACKS: ReadonlyArray<{ key: PlanTrack; label: string }> = [
-  { key: "CAREER", label: "Career" },
+  { key: "CAREER", label: "Learner" },
   { key: "SALES", label: "Sales" },
 ];
 
