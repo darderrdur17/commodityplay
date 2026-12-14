@@ -5035,6 +5035,21 @@ function verifyFrancesCopyBatch() {
       navSrc.includes('{ key: "sales", label: "For Sales", href: "/?track=sales" }')
   );
 
+  // 3b — Header layout. The logo column must be sized by the mark itself
+  //      (`auto`, not `1fr`) and the inline links only appear at xl: the old
+  //      `md:grid-cols-[1fr_auto_1fr]` let the logo column collapse to 0px at
+  //      768px and painted the links over the mark up to ~1180px.
+  ok(
+    "Header nav: logo column is auto, inline links + desktop auth only at xl (no logo/link overlap)",
+    navSrc.includes("xl:grid-cols-[auto_minmax(0,1fr)_auto]") &&
+      navSrc.includes("hidden xl:flex items-center justify-center gap-0.5 xl:col-start-2 xl:row-start-1") &&
+      navSrc.includes('<div className="hidden xl:flex items-center">') &&
+      navSrc.includes('className="xl:hidden p-2 rounded-lg hover:bg-[#f4f5f7] transition-colors"') &&
+      navSrc.includes("fixed inset-0 z-30 xl:hidden") &&
+      !/hidden md:flex/.test(navSrc) &&
+      !navSrc.includes("md:grid-cols-[1fr_auto_1fr]")
+  );
+
   // 4 — Sales landing problem cards as an accessible accordion.
   const salesSrc = read("src/components/landing/sales-landing-panel.tsx");
   const itemStart = salesSrc.indexOf("function ProblemAccordionItem");
@@ -5101,15 +5116,25 @@ function verifyBrandAssets() {
     })
   );
 
-  // 2 — header/footer point at the new client lockups; the pill lockup still
-  //     serves horizontal/login/white so onboarding and auth are untouched.
+  // 2 — header/footer point at the client lockups Frances asked for: the
+  //     symbol + wordmark lockup in the header, the wordmark + tagline lockup in
+  //     the footer. The pill lockup still serves horizontal/login/white so
+  //     onboarding and auth are untouched.
   const logo = read("src/components/brand/logo.tsx");
+  const lockupDecl = (name: string) =>
+    logo.match(new RegExp(`const ${name} = \\{([^}]*)\\}`, "m"))?.[1] ?? "";
+  const headerLockup = lockupDecl("HEADER_LOCKUP");
+  const footerLockup = lockupDecl("FOOTER_LOCKUP");
   ok(
-    "Brand assets: header uses brand-word-tagline.svg and footer uses brand-word-symbol.svg",
+    "Brand assets: header uses brand-word-symbol.svg (1067x132) and footer uses brand-word-tagline.svg (1061x226)",
     /header:\s*HEADER_LOCKUP/.test(logo) &&
       /footer:\s*FOOTER_LOCKUP/.test(logo) &&
-      logo.includes('src: "/brand/brand-word-tagline.svg", width: 1061, height: 226') &&
-      logo.includes('src: "/brand/brand-word-symbol.svg", width: 1067, height: 132') &&
+      headerLockup.includes('"/brand/brand-word-symbol.svg"') &&
+      /width:\s*1067/.test(headerLockup) &&
+      /height:\s*132/.test(headerLockup) &&
+      footerLockup.includes('"/brand/brand-word-tagline.svg"') &&
+      /width:\s*1061/.test(footerLockup) &&
+      /height:\s*226/.test(footerLockup) &&
       /horizontal:\s*PRIMARY_LOCKUP/.test(logo) &&
       /login:\s*PRIMARY_LOCKUP/.test(logo) &&
       /white:\s*PRIMARY_LOCKUP/.test(logo)

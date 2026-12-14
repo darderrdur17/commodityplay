@@ -126,14 +126,14 @@ export function Nav() {
         )}
       >
         <div
-          className="w-full max-w-none px-4 sm:px-8 lg:px-12 grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[1fr_auto_1fr] items-center min-h-0 gap-2"
+          className="w-full max-w-none px-4 sm:px-8 lg:px-12 grid grid-cols-[minmax(0,1fr)_auto] xl:grid-cols-[auto_minmax(0,1fr)_auto] items-center min-h-0 gap-2"
           style={{ height: NAV_HEIGHT }}
         >
           <div className="flex items-center min-w-0 min-h-0 h-full max-h-full justify-self-start overflow-hidden col-start-1 row-start-1">
             <Logo variant="header" priority />
           </div>
 
-          <nav className="hidden md:flex items-center justify-center gap-0.5 md:col-start-2 md:row-start-1">
+          <nav className="hidden xl:flex items-center justify-center gap-0.5 xl:col-start-2 xl:row-start-1">
             {navLinks.map((link) => {
               const active = isLinkActive(link.key, link.href);
               return (
@@ -153,8 +153,8 @@ export function Nav() {
             })}
           </nav>
 
-          <div className="flex items-center justify-end col-start-2 md:col-start-3 row-start-1 shrink-0">
-            <div className="hidden md:flex items-center">
+          <div className="flex items-center justify-end col-start-2 xl:col-start-3 row-start-1 shrink-0">
+            <div className="hidden xl:flex items-center">
             {session ? (
               <div ref={userRef} className="relative">
                 <button
@@ -256,7 +256,7 @@ export function Nav() {
 
             <button
               type="button"
-              className="md:hidden p-2 rounded-lg hover:bg-[#f4f5f7] transition-colors"
+              className="xl:hidden p-2 rounded-lg hover:bg-[#f4f5f7] transition-colors"
               onClick={() => setMobileOpen(!mobileOpen)}
               aria-label="Toggle menu"
             >
@@ -350,7 +350,7 @@ export function Nav() {
       </AnimatePresence>
 
       {mobileOpen && (
-        <div className="fixed inset-0 z-30 md:hidden" onClick={() => setMobileOpen(false)} aria-hidden />
+        <div className="fixed inset-0 z-30 xl:hidden" onClick={() => setMobileOpen(false)} aria-hidden />
       )}
     </>
   );
