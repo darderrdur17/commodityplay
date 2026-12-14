@@ -5074,6 +5074,78 @@ function verifyFrancesCopyBatch() {
   );
 }
 
+/**
+ * Brand assets — Frances' 2026-12 batch: client SVGs for header/footer, and the
+ * favicon regenerated from the portrait symbol.
+ */
+function verifyBrandAssets() {
+  const read = (relativePath: string) => fs.readFileSync(path.join(process.cwd(), relativePath), "utf8");
+  const publicBrand = (file: string) => path.join(process.cwd(), "public/brand", file);
+
+  // 1 — The three client SVGs are committed, unmodified (viewBox matches source).
+  const svgExpectations: Array<[string, string]> = [
+    ["brand-symbol.svg", 'viewBox="0 0 175 201"'],
+    ["brand-word-tagline.svg", 'viewBox="0 0 1061 226"'],
+    ["brand-word-symbol.svg", 'viewBox="0 0 1067 132"'],
+  ];
+  ok(
+    "Brand assets: the three client SVGs exist with their source viewBoxes",
+    svgExpectations.every(([file, viewBox]) => {
+      try {
+        const svg = fs.readFileSync(publicBrand(file), "utf8");
+        return svg.includes(viewBox) && svg.includes('fill="#1A73E8"');
+      } catch {
+        return false;
+      }
+    })
+  );
+
+  // 2 — header/footer point at the new client lockups; the pill lockup still
+  //     serves horizontal/login/white so onboarding and auth are untouched.
+  const logo = read("src/components/brand/logo.tsx");
+  ok(
+    "Brand assets: header uses brand-word-tagline.svg and footer uses brand-word-symbol.svg",
+    /header:\s*HEADER_LOCKUP/.test(logo) &&
+      /footer:\s*FOOTER_LOCKUP/.test(logo) &&
+      logo.includes('src: "/brand/brand-word-tagline.svg", width: 1061, height: 226') &&
+      logo.includes('src: "/brand/brand-word-symbol.svg", width: 1067, height: 132') &&
+      /horizontal:\s*PRIMARY_LOCKUP/.test(logo) &&
+      /login:\s*PRIMARY_LOCKUP/.test(logo) &&
+      /white:\s*PRIMARY_LOCKUP/.test(logo)
+  );
+
+  // 3 — Favicons are square at their declared sizes, and the apple-touch icon is
+  //     genuinely opaque (PNG colour type 2 = truecolour, no alpha channel).
+  const pngInfo = (absolutePath: string) => {
+    const buf = fs.readFileSync(absolutePath);
+    const isPng = buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    return {
+      isPng,
+      width: buf.readUInt32BE(16),
+      height: buf.readUInt32BE(20),
+      colorType: buf[25],
+    };
+  };
+  const appIcon = pngInfo(path.join(process.cwd(), "src/app/icon.png"));
+  const logoMark = pngInfo(publicBrand("logo-mark.png"));
+  const appleTouch = pngInfo(publicBrand("apple-touch-icon.png"));
+  ok(
+    "Brand assets: favicons are square, declared sizes match pixels, apple-touch is opaque",
+    appIcon.isPng &&
+      appIcon.width === 184 &&
+      appIcon.height === 184 &&
+      appIcon.colorType === 6 &&
+      logoMark.isPng &&
+      logoMark.width === 184 &&
+      logoMark.height === 184 &&
+      logoMark.colorType === 6 &&
+      appleTouch.isPng &&
+      appleTouch.width === 180 &&
+      appleTouch.height === 180 &&
+      appleTouch.colorType === 2
+  );
+}
+
 void verifyPdfStampWrites()
   .then(() => verifyCountryWaitlistCms())
   .then(() => verifySalesNudgesTweaks())
@@ -5091,6 +5163,9 @@ void verifyPdfStampWrites()
   .then(() => verifySalesLandingRoute())
   .then(() => {
     verifyFrancesCopyBatch();
+  })
+  .then(() => {
+    verifyBrandAssets();
   })
   .then(() => {
     console.log(failed === 0 ? "\n✅ All feedback/CMS checks passed." : `\n❌ ${failed} check(s) failed.`);
