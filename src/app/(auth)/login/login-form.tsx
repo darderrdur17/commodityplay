@@ -146,7 +146,7 @@ export function LoginForm({
             </Link>
           </p>
 
-          {googleAvailable ? (
+          {googleAvailable && (
             <>
               <Button
                 type="button"
@@ -168,14 +168,6 @@ export function LoginForm({
                 <div className="flex-1 h-px bg-border" />
               </div>
             </>
-          ) : (
-            <p className="text-sm text-muted-fg mb-6">
-              Sign in with email and password. If you do not have a password yet, use{" "}
-              <Link href="/forgot-password" className="text-primary-400 hover:text-primary-500 font-medium">
-                Forgot password
-              </Link>{" "}
-              to set one.
-            </p>
           )}
 
           {resetSuccess && (
