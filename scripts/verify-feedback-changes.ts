@@ -5035,6 +5035,21 @@ function verifyFrancesCopyBatch() {
       navSrc.includes('{ key: "sales", label: "For Sales", href: "/?track=sales" }')
   );
 
+  // 3b — Header layout. The logo column must be sized by the mark itself
+  //      (`auto`, not `1fr`) and the inline links only appear at xl: the old
+  //      `md:grid-cols-[1fr_auto_1fr]` let the logo column collapse to 0px at
+  //      768px and painted the links over the mark up to ~1180px.
+  ok(
+    "Header nav: logo column is auto, inline links + desktop auth only at xl (no logo/link overlap)",
+    navSrc.includes("xl:grid-cols-[auto_minmax(0,1fr)_auto]") &&
+      navSrc.includes("hidden xl:flex items-center justify-center gap-0.5 xl:col-start-2 xl:row-start-1") &&
+      navSrc.includes('<div className="hidden xl:flex items-center">') &&
+      navSrc.includes('className="xl:hidden p-2 rounded-lg hover:bg-[#f4f5f7] transition-colors"') &&
+      navSrc.includes("fixed inset-0 z-30 xl:hidden") &&
+      !/hidden md:flex/.test(navSrc) &&
+      !navSrc.includes("md:grid-cols-[1fr_auto_1fr]")
+  );
+
   // 4 — Sales landing problem cards as an accessible accordion.
   const salesSrc = read("src/components/landing/sales-landing-panel.tsx");
   const itemStart = salesSrc.indexOf("function ProblemAccordionItem");
