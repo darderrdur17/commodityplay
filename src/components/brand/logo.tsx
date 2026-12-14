@@ -49,9 +49,10 @@ const LOCKUP_LOGO_CLASS =
  * Max-widths sit just above those natural widths (270/300px) so they only kick
  * in on very narrow containers instead of shrinking the mark, and stay well
  * inside PROMINENT_WORDMARK_WRAPPER's 320/400/460/520px caps.
- * Deliberately no md step: the md `1fr auto 1fr` nav grid only leaves ~187px
- * for this column at 1024px, so a 40px mark (323px wide) would run into the
- * nav links. 36px keeps a ~32px gap to the links from 1280px up.
+ * Deliberately no md step: the header grid gives this mark an `auto` column
+ * (nav.tsx `xl:grid-cols-[auto_minmax(0,1fr)_auto]`) and only shows the inline
+ * links from xl/1280px up, so the mark must stay 36px (291px wide) — a 40px
+ * step (323px) would leave no gap to the links at 1280px.
  */
 const HEADER_LOGO_CLASS =
   "h-8 w-auto sm:h-9 max-w-[min(100%,270px)] sm:max-w-[300px] object-contain object-left";
