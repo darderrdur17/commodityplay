@@ -189,6 +189,7 @@ import {
 } from "../src/lib/dashboard-file-deliverables";
 import fs from "node:fs";
 import path from "node:path";
+import zlib from "node:zlib";
 import {
   CONSUMER_EMAIL_DOMAINS,
   UNIVERSITY_DOMAIN_SUFFIXES,
@@ -5074,6 +5075,167 @@ function verifyFrancesCopyBatch() {
   );
 }
 
+/**
+ * Brand assets — Frances' 2026-12 batch: client SVGs for header/footer, and the
+ * favicon regenerated from the portrait symbol.
+ */
+function verifyBrandAssets() {
+  const read = (relativePath: string) => fs.readFileSync(path.join(process.cwd(), relativePath), "utf8");
+  const publicBrand = (file: string) => path.join(process.cwd(), "public/brand", file);
+
+  // 1 — The three client SVGs are committed, unmodified (viewBox matches source).
+  const svgExpectations: Array<[string, string]> = [
+    ["brand-symbol.svg", 'viewBox="0 0 175 201"'],
+    ["brand-word-tagline.svg", 'viewBox="0 0 1061 226"'],
+    ["brand-word-symbol.svg", 'viewBox="0 0 1067 132"'],
+  ];
+  ok(
+    "Brand assets: the three client SVGs exist with their source viewBoxes",
+    svgExpectations.every(([file, viewBox]) => {
+      try {
+        const svg = fs.readFileSync(publicBrand(file), "utf8");
+        return svg.includes(viewBox) && svg.includes('fill="#1A73E8"');
+      } catch {
+        return false;
+      }
+    })
+  );
+
+  // 2 — header/footer point at the new client lockups; the pill lockup still
+  //     serves horizontal/login/white so onboarding and auth are untouched.
+  const logo = read("src/components/brand/logo.tsx");
+  ok(
+    "Brand assets: header uses brand-word-tagline.svg and footer uses brand-word-symbol.svg",
+    /header:\s*HEADER_LOCKUP/.test(logo) &&
+      /footer:\s*FOOTER_LOCKUP/.test(logo) &&
+      logo.includes('src: "/brand/brand-word-tagline.svg", width: 1061, height: 226') &&
+      logo.includes('src: "/brand/brand-word-symbol.svg", width: 1067, height: 132') &&
+      /horizontal:\s*PRIMARY_LOCKUP/.test(logo) &&
+      /login:\s*PRIMARY_LOCKUP/.test(logo) &&
+      /white:\s*PRIMARY_LOCKUP/.test(logo)
+  );
+
+  // 3 — Favicons are square at their declared sizes, and the apple-touch icon is
+  //     genuinely opaque (PNG colour type 2 = truecolour, no alpha channel).
+  const pngInfo = (absolutePath: string) => {
+    const buf = fs.readFileSync(absolutePath);
+    const isPng = buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    return {
+      isPng,
+      width: buf.readUInt32BE(16),
+      height: buf.readUInt32BE(20),
+      colorType: buf[25],
+    };
+  };
+  const appIcon = pngInfo(path.join(process.cwd(), "src/app/icon.png"));
+  const logoMark = pngInfo(publicBrand("logo-mark.png"));
+  const appleTouch = pngInfo(publicBrand("apple-touch-icon.png"));
+  ok(
+    "Brand assets: favicons are square, declared sizes match pixels, apple-touch is opaque",
+    appIcon.isPng &&
+      appIcon.width === 184 &&
+      appIcon.height === 184 &&
+      appIcon.colorType === 6 &&
+      logoMark.isPng &&
+      logoMark.width === 184 &&
+      logoMark.height === 184 &&
+      logoMark.colorType === 6 &&
+      appleTouch.isPng &&
+      appleTouch.width === 180 &&
+      appleTouch.height === 180 &&
+      appleTouch.colorType === 2
+  );
+
+  // 4 — Real pixel colours, not just the header. The symbol is portrait, so it is
+  //     letterboxed into the square icon; those gutters must be transparent in the
+  //     RGBA favicons and WHITE in the opaque apple-touch icon. Baking the
+  //     apple-touch gutters to black is invisible to a colour-type check but shows
+  //     as black bars down both sides of the iOS home-screen icon, so decode the
+  //     pixels. Dependency-free on purpose: sharp is only a transitive dep here.
+  const isWhite = (p: { r: number; g: number; b: number }) => p.r === 255 && p.g === 255 && p.b === 255;
+  const decodePng = (absolutePath: string) => {
+    const buf = fs.readFileSync(absolutePath);
+    if (!buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
+      throw new Error(`${absolutePath} is not a PNG`);
+    }
+    let offset = 8;
+    let width = 0;
+    let height = 0;
+    let colorType = 0;
+    const idat: Buffer[] = [];
+    while (offset < buf.length) {
+      const length = buf.readUInt32BE(offset);
+      const type = buf.toString("ascii", offset + 4, offset + 8);
+      const data = buf.subarray(offset + 8, offset + 8 + length);
+      if (type === "IHDR") {
+        width = data.readUInt32BE(0);
+        height = data.readUInt32BE(4);
+        colorType = data[9];
+      } else if (type === "IDAT") {
+        idat.push(data);
+      } else if (type === "IEND") {
+        break;
+      }
+      offset += 12 + length;
+    }
+    const channels = ({ 2: 3, 6: 4 } as Record<number, number>)[colorType];
+    if (!channels) throw new Error(`${absolutePath}: unexpected colour type ${colorType}`);
+    const raw = zlib.inflateSync(Buffer.concat(idat));
+    const rowBytes = width * channels;
+    const pixels = Buffer.alloc(rowBytes * height);
+    const paeth = (a: number, b: number, c: number) => {
+      const p = a + b - c;
+      const pa = Math.abs(p - a);
+      const pb = Math.abs(p - b);
+      const pc = Math.abs(p - c);
+      return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+    };
+    let pos = 0;
+    for (let y = 0; y < height; y++) {
+      const filter = raw[pos++];
+      const row = y * rowBytes;
+      const prev = (y - 1) * rowBytes;
+      for (let i = 0; i < rowBytes; i++) {
+        const x = raw[pos + i];
+        const a = i >= channels ? pixels[row + i - channels] : 0;
+        const b = y > 0 ? pixels[prev + i] : 0;
+        const c = i >= channels && y > 0 ? pixels[prev + i - channels] : 0;
+        const value =
+          filter === 0 ? x
+            : filter === 1 ? x + a
+              : filter === 2 ? x + b
+                : filter === 3 ? x + ((a + b) >> 1)
+                  : x + paeth(a, b, c);
+        pixels[row + i] = value & 0xff;
+      }
+      pos += rowBytes;
+    }
+    const pixel = (x: number, y: number) => {
+      const i = (y * width + x) * channels;
+      return { r: pixels[i], g: pixels[i + 1], b: pixels[i + 2], a: channels === 4 ? pixels[i + 3] : 255 };
+    };
+    const isWhite = (p: { r: number; g: number; b: number }) => p.r === 255 && p.g === 255 && p.b === 255;
+    const corners = [pixel(0, 0), pixel(width - 1, 0), pixel(0, height - 1), pixel(width - 1, height - 1)];
+    let blackCount = 0;
+    for (let i = 0; i < pixels.length; i += channels) {
+      if (pixels[i] === 0 && pixels[i + 1] === 0 && pixels[i + 2] === 0 && (channels === 3 || pixels[i + 3] === 255)) {
+        blackCount++;
+      }
+    }
+    return { corners, blackCount };
+  };
+  const applePixels = decodePng(publicBrand("apple-touch-icon.png"));
+  const appIconPixels = decodePng(path.join(process.cwd(), "src/app/icon.png"));
+  const logoMarkPixels = decodePng(publicBrand("logo-mark.png"));
+  ok(
+    "Brand assets: favicon gutters are white on apple-touch (no black bars) and transparent on the RGBA icons",
+    applePixels.corners.every(isWhite) &&
+      applePixels.blackCount === 0 &&
+      appIconPixels.corners.every((p) => p.a === 0) &&
+      logoMarkPixels.corners.every((p) => p.a === 0)
+  );
+}
+
 void verifyPdfStampWrites()
   .then(() => verifyCountryWaitlistCms())
   .then(() => verifySalesNudgesTweaks())
@@ -5091,6 +5253,9 @@ void verifyPdfStampWrites()
   .then(() => verifySalesLandingRoute())
   .then(() => {
     verifyFrancesCopyBatch();
+  })
+  .then(() => {
+    verifyBrandAssets();
   })
   .then(() => {
     console.log(failed === 0 ? "\n✅ All feedback/CMS checks passed." : `\n❌ ${failed} check(s) failed.`);

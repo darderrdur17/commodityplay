@@ -18,13 +18,17 @@ type LogoVariant =
   | "lockup-dark";
 
 const MARK = { src: "/brand/logo-mark.png", width: 184, height: 184 } as const;
-/** Primary blue pill lockup (1_SVG.svg) — header, footer, auth, onboarding */
+/** Legacy blue pill lockup (1_SVG.svg) — auth, onboarding, dark panels */
 const PRIMARY_LOCKUP = { src: "/brand/header-logo.svg", width: 2000, height: 344 } as const;
+/** Client lockup, wordmark + "THE TRADING KNOWLEDGE" tagline (~4.69:1) — header only */
+const HEADER_LOCKUP = { src: "/brand/brand-word-tagline.svg", width: 1061, height: 226 } as const;
+/** Client lockup, symbol + wordmark (~8.08:1) — footer only */
+const FOOTER_LOCKUP = { src: "/brand/brand-word-symbol.svg", width: 1067, height: 132 } as const;
 
 const SOURCES: Record<Exclude<LogoVariant, "lockup-dark">, { src: string; width: number; height: number }> = {
   horizontal: PRIMARY_LOCKUP,
-  header: PRIMARY_LOCKUP,
-  footer: PRIMARY_LOCKUP,
+  header: HEADER_LOCKUP,
+  footer: FOOTER_LOCKUP,
   login: PRIMARY_LOCKUP,
   mark: MARK,
   white: PRIMARY_LOCKUP,
@@ -38,9 +42,27 @@ const HEADER_WRAPPER_CLASS = PROMINENT_WORDMARK_WRAPPER;
 const LOCKUP_LOGO_CLASS =
   "h-9 w-auto sm:h-10 md:h-11 max-w-[min(100%,220px)] sm:max-w-[320px] md:max-w-[380px] object-contain object-left";
 
+/**
+ * Wordmark + tagline lockup (~4.69:1). The tagline sits under the wordmark, so
+ * only ~64% of the box height is wordmark: at md:h-12 (48px) the wordmark
+ * ascenders are ~31px and the tagline ink ~9.6px — close to the old pill's
+ * 44px box / ~24px cap height, without crowding the 72px nav.
+ * Max-widths sit just above the natural widths (188/207/225px) so they only
+ * kick in on very narrow containers instead of shrinking the mark.
+ */
+const HEADER_LOGO_CLASS =
+  "h-10 w-auto sm:h-11 md:h-12 max-w-[min(100%,200px)] sm:max-w-[230px] md:max-w-[260px] object-contain object-left";
+
+/**
+ * Symbol + wordmark lockup (~8.08:1) — wide and short for the dark footer.
+ * h-8/h-9 gives 259/291px wide, matching the 320px blurb column beside it.
+ */
+const FOOTER_LOGO_CLASS =
+  "h-8 w-auto sm:h-9 max-w-[min(100%,270px)] sm:max-w-[300px] object-contain object-left";
+
 const VARIANT_IMAGE_CLASS: Record<Exclude<LogoVariant, "lockup-dark">, string> = {
-  header: LOCKUP_LOGO_CLASS,
-  footer: cn(LOCKUP_LOGO_CLASS, "sm:max-w-[360px] md:max-w-[420px]"),
+  header: HEADER_LOGO_CLASS,
+  footer: FOOTER_LOGO_CLASS,
   login: LOCKUP_LOGO_CLASS,
   horizontal: LOCKUP_LOGO_CLASS,
   mark: "h-9 w-9 sm:h-10 sm:w-10 object-contain",
@@ -117,11 +139,13 @@ export function Logo({
       height={height}
       priority={priority}
       sizes={
-        variant === "footer" || variant === "wordmark-tagline"
-          ? "(max-width: 640px) 280px, 360px"
-          : variant === "header"
-            ? "(max-width: 640px) 240px, 360px"
-            : "(max-width: 768px) 320px, 520px"
+        variant === "footer"
+          ? "(max-width: 640px) 270px, 300px"
+          : variant === "wordmark-tagline"
+            ? "(max-width: 640px) 280px, 360px"
+            : variant === "header"
+              ? "(max-width: 640px) 200px, 260px"
+              : "(max-width: 768px) 320px, 520px"
       }
       unoptimized={src.endsWith(".svg")}
       className={cn(VARIANT_IMAGE_CLASS[variant], imageClassName)}
