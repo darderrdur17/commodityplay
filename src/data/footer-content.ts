@@ -1,4 +1,4 @@
-import { CAREER_PRICING_HREF, SALES_PRICING_HREF } from "@/lib/pricing-routes";
+import { PRICING_HREF } from "@/lib/pricing-routes";
 import { BRAND_EMAIL_SUPPORT } from "@/lib/brand";
 import { DEFAULT_LEGAL_PAGES, type FooterLegalPages } from "@/data/legal-content";
 
@@ -66,7 +66,9 @@ export const DEFAULT_SITE_FOOTER: SiteFooterContent = {
       { label: "FAQ", href: FAQ_SECTION_HREF },
     ],
     access: [
-      { label: "Be a Member", href: CAREER_PRICING_HREF },
+      // Plain /pricing — Frances, 16 Dec 2026. Not the career-tracked anchor:
+      // the read-time normalizer forces this same URL for saved CMS payloads.
+      { label: "Be a Member", href: PRICING_HREF },
       { label: "Be a Mentor", href: "/mentor-apply" },
       { label: "Be a Partner", href: "#contact", action: "contact" },
       // Opens the Contact Us form, same as Be a Partner. Kept in sync with the

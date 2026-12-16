@@ -56,7 +56,7 @@ export const metadata: Metadata = {
     process.env.NEXT_PUBLIC_SITE_URL ?? BRAND_SITE_URL
   ),
   title: {
-    default: `${BRAND_NAME} — Build Your Career in Commodity Trading`,
+    default: "CommodityPlay - Connecting the Trading World Through Knowledge",
     template: `%s | ${BRAND_NAME}`,
   },
   description: SITE_DESCRIPTION,
@@ -74,7 +74,7 @@ export const metadata: Metadata = {
     locale: "en_SG",
     url: BRAND_SITE_URL,
     siteName: BRAND_NAME,
-    title: `${BRAND_NAME} — Build Your Career in Commodity Trading`,
+    title: "CommodityPlay - Connecting the Trading World Through Knowledge",
     description:
       "The definitive career guide for commodity trading. From first desk to senior coverage.",
     images: [
