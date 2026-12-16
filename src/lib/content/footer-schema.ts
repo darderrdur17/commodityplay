@@ -8,6 +8,7 @@ import {
 import { BRAND_EMAIL_SUPPORT } from "@/lib/brand";
 import { deepMerge } from "@/lib/content/merge";
 import { normalizeLegalPages } from "@/data/legal-content";
+import { PRICING_HREF } from "@/lib/pricing-routes";
 
 const footerLinkSchema = z.object({
   label: z.string().min(1),
@@ -105,6 +106,21 @@ function normalizeFooterLink(link: FooterLinkItem): FooterLinkItem {
   // Always a real page — never inherit CMS "contact" action from Support/Partner copies.
   if (/^be a mentor$/i.test(label)) {
     return { ...BE_A_MENTOR_LINK };
+  }
+  /**
+   * Frances (16 Dec 2026): "Be a Member" leads to the pricing page itself —
+   * https://www.commodityplay.ai/pricing → `/pricing`. The live CMS payload can
+   * still carry the old career-tracked anchor or a copied contact/mailto action,
+   * and CMS values beat repo defaults — so the default alone would never reach
+   * production. Repair the href and clear the action at read time, as above.
+   *
+   * Idempotent: keyed on the exact stored label (case-insensitive, trimmed), so
+   * repeated reads are stable and the owner's label copy survives untouched.
+   * `action: "link"` overrides any inherited "contact"/"mailto" action; the
+   * footer renders a normal Link for "/pricing" regardless of a stale action.
+   */
+  if (/^be a member$/i.test(label)) {
+    return { ...link, href: PRICING_HREF, action: "link" };
   }
   return link;
 }

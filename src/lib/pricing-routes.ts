@@ -19,6 +19,17 @@
  * file is the only place pricing URLs are constructed.
  */
 
+/**
+ * Bare pricing page — no track param, no fragment.
+ *
+ * Frances asked on 16 Dec 2026 for the footer's "Be a Member" link to land on
+ * https://www.commodityplay.ai/pricing, i.e. `/pricing` on site. Kept here so the
+ * repo default and the CMS read-time normalizer share one value and cannot drift.
+ * Unlike the tracked anchors below, this selects neither track: the page opens at
+ * the top, where its own track switcher lives.
+ */
+export const PRICING_HREF = "/pricing";
+
 /** Career pricing anchors — `/pricing` with the Career track pre-selected. */
 export const CAREER_PRICING_HREF = "/pricing?track=career#pricing";
 export const CAREER_PLAN_HREF = (plan: "pro" | "elite") => `/pricing?track=career#plan-${plan}`;

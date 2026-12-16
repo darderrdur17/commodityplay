@@ -538,6 +538,35 @@ ok("PLAYBOOK_TOTAL_CHAPTERS is 9", PLAYBOOK_TOTAL_CHAPTERS === 9);
       mentorLink?.href === "/mentor-apply" && mentorLink.action !== "contact"
     );
     ok(
+      "Footer default Be a Member points to plain /pricing",
+      DEFAULT_SITE_FOOTER.columns.access.find((l) => l.label === "Be a Member")?.href === "/pricing" &&
+        footer.columns.access.find((l) => l.label === "Be a Member")?.href === "/pricing"
+    );
+    const memberCmsCases = [
+      { label: "Be a Member", href: "/?track=career#pricing", action: "contact" as const },
+      { label: "  be a MEMBER  ", href: "mailto:support@commodityplay.ai", action: "mailto" as const },
+    ];
+    const repairedMembers = memberCmsCases.map((member) =>
+      mergeSiteFooterContent({
+        columns: {
+          ...DEFAULT_SITE_FOOTER.columns,
+          access: [
+            member,
+            ...DEFAULT_SITE_FOOTER.columns.access.filter((l) => l.label !== "Be a Member"),
+          ],
+        },
+      }).columns.access.find((l) => l.label.trim().toLowerCase() === "be a member")
+    );
+    ok(
+      "CMS Be a Member with stale href or contact/mailto action resolves to /pricing",
+      repairedMembers.every(
+        (link, i) =>
+          link?.href === "/pricing" &&
+          link.action === "link" &&
+          link.label === memberCmsCases[i]?.label
+      )
+    );
+    ok(
       "Footer Privacy and Terms of Use stay on /privacy and /terms by default",
       footer.legal.privacy.href === "/privacy" &&
         footer.legal.terms.href === "/terms" &&
@@ -4184,6 +4213,24 @@ async function verifySeoDiscovery() {
           return /title:\s*`[^`]*BRAND_NAME/.test(src);
         });
       return offenders.length === 0;
+    })()
+  );
+
+  ok(
+    "SEO: root marketing title is Frances's exact copy for browser and share card",
+    // Frances supplied the whole line on 16 Dec 2026, so it is written literally
+    // in BOTH slots — no BRAND_NAME interpolation, no change to title.template.
+    // Child pages still render `<their name> | CommodityPlay.` via that template;
+    // the guard above checks none of them re-interpolates the brand themselves.
+    (() => {
+      const expected = "CommodityPlay - Connecting the Trading World Through Knowledge";
+      const defaultTitle = /title:\s*\{[\s\S]*?default:\s*"([^"]+)"[\s\S]*?template:/.exec(
+        layoutSrc
+      )?.[1];
+      const openGraphBlock = /openGraph:\s*\{([\s\S]*?)\n  \},/.exec(layoutSrc)?.[1] ?? "";
+      const ogTitle = /title:\s*"([^"]+)"/.exec(openGraphBlock)?.[1];
+      const template = /template:\s*`([^`]*)`/.exec(layoutSrc)?.[1];
+      return defaultTitle === expected && ogTitle === expected && template === "%s | ${BRAND_NAME}";
     })()
   );
 
