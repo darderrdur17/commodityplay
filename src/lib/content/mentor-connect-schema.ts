@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { mergeByKey } from "./merge";
+import { mergeByKey, resolveMentorConnectSegmentCopy } from "./merge";
 import {
   DEFAULT_MENTOR_CONNECT_CONTENT,
   DEFAULT_MENTOR_CONNECT_HOW_IT_WORKS,
@@ -45,6 +45,8 @@ const segmentCopySchema = z.object({
   id: z.string().min(1),
   title: z.string().min(1).max(160),
   blurb: z.string().min(1).max(400),
+  // Optional so legacy saved rows still parse; normalization backfills "both".
+  track: z.enum(["career", "sales", "both"]).optional(),
 });
 
 const rewardRungSchema = z.object({
@@ -128,7 +130,7 @@ function mergeHowItWorksSteps(cms?: MentorConnectStep[]): MentorConnectStep[] {
 export function mergeMentorConnectSegmentCopy(
   cms?: MentorConnectSegmentCopy[]
 ): MentorConnectSegmentCopy[] {
-  return mergeByKey(defaultMentorConnectSegments(), cms ?? [], "id");
+  return resolveMentorConnectSegmentCopy(defaultMentorConnectSegments(), cms);
 }
 
 function mergeHowItWorks(cms?: Partial<MentorConnectHowItWorks>): MentorConnectHowItWorks {

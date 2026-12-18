@@ -140,6 +140,30 @@ import {
   mergeMentorRewardRungs,
 } from "../src/lib/mentor-reward-ladder";
 import { normalizeMentorConnectPayload } from "../src/lib/content/mentor-connect-schema";
+import {
+  DEFAULT_MENTOR_CONNECT_CONTENT,
+  defaultMentorConnectSegments,
+  generateMentorSegmentId,
+  mentorConnectCustomSegments,
+  type MentorConnectSegmentCopy,
+} from "../src/data/mentor-connect-content";
+import {
+  MENTOR_SEGMENTS,
+  UNASSIGNED_SEGMENT_ID,
+  toPublishedMentorSegment,
+  type MentorProfile,
+  type MentorSegment,
+} from "../src/data/mentors";
+import {
+  resolveMentorConnectSegmentCopy,
+  resolveMentorSegments,
+} from "../src/lib/content/merge";
+import {
+  filterMentorSegmentsForTrack,
+  QUESTION_SEGMENT_FALLBACK,
+  resolveQuestionSegment,
+  SEGMENT_API_MAP,
+} from "../src/lib/mentor-segments";
 import { isPaymentsLive } from "../src/lib/payments";
 import {
   DEFAULT_SALES_MARKET_NUDGES_CONTENT,
@@ -5758,6 +5782,280 @@ async function verifyFrancesFeedbackBatch() {
   }
 }
 
+function verifyCustomMentorSegments() {
+  const defaults = defaultMentorConnectSegments();
+  const customId = "custom-lng-desk";
+  const custom: MentorConnectSegmentCopy = {
+    id: customId,
+    title: "LNG Desk",
+    blurb: "LNG practitioners",
+    track: "sales",
+  };
+  // Legacy rows were saved before `track` existed.
+  const legacy: MentorConnectSegmentCopy = {
+    id: "custom-legacy",
+    title: "Legacy Segment",
+    blurb: "Saved before track visibility",
+  };
+
+  const normalized = normalizeMentorConnectPayload({
+    ...DEFAULT_MENTOR_CONNECT_CONTENT,
+    segments: [custom, legacy],
+  });
+  const normalizedIds = normalized.segments.map((s) => s.id);
+  ok(
+    "CMS-only mentor segments survive normalize/merge with built-ins backfilled",
+    normalizedIds.includes(customId) &&
+      normalizedIds.includes(legacy.id) &&
+      defaults.every((d) => normalizedIds.includes(d.id)) &&
+      normalized.segments.find((s) => s.id === legacy.id)?.track === "both"
+  );
+
+  const afterDelete = resolveMentorConnectSegmentCopy(defaults, [custom]);
+  ok(
+    "Deleted custom segment is not re-added while built-in rows come back",
+    !afterDelete.some((s) => s.id === legacy.id) &&
+      afterDelete.some((s) => s.id === customId) &&
+      defaults.every((d) => afterDelete.some((s) => s.id === d.id))
+  );
+
+  const generated = generateMentorSegmentId("Sales Advisory", [
+    ...defaults.map((s) => s.id),
+    "sales-advisory",
+  ]);
+  ok(
+    "Custom segment ids are slug + timestamp/random suffix and cannot collide",
+    /^custom-sales-advisory-[0-9a-z]+-[0-9a-z]+$/.test(generated) &&
+      generated !== "sales-advisory" &&
+      !defaults.some((s) => s.id === generated)
+  );
+
+  const customShelves = mentorConnectCustomSegments([custom]);
+  const originalSegmentId = MENTOR_SEGMENTS[0]!.id;
+  const movedId = MENTOR_SEGMENTS[0]!.mentors[0]!.id;
+  const reassigned = resolveMentorSegments(
+    MENTOR_SEGMENTS,
+    [{ id: movedId, segmentId: customId }],
+    undefined,
+    customShelves
+  );
+  const target = reassigned.find((s) => s.id === customId);
+  const original = reassigned.find((s) => s.id === originalSegmentId);
+  const publishedTarget = target
+    ? toPublishedMentorSegment(target, {
+        title: custom.title,
+        blurb: custom.blurb,
+        track: custom.track,
+      })
+    : null;
+  ok(
+    "Custom segment with a reassigned mentor renders live with mentors",
+    target?.mentors.some((m) => m.id === movedId) === true &&
+      original?.mentors.some((m) => m.id === movedId) !== true &&
+      publishedTarget?.mentors.some((m) => m.id === movedId) === true &&
+      publishedTarget?.track === "sales"
+  );
+
+  const unknownId = "custom-removed-from-cms";
+  const unknownTarget = resolveMentorSegments(
+    MENTOR_SEGMENTS,
+    [{ id: movedId, segmentId: unknownId }],
+    undefined,
+    customShelves
+  );
+  ok(
+    "Unknown target segment does not lose a static mentor",
+    unknownTarget.find((s) => s.id === originalSegmentId)?.mentors.some((m) => m.id === movedId) ===
+      true && !unknownTarget.some((s) => s.id === unknownId)
+  );
+
+  const newId = "NEW-SEGMENT-CHECK-01";
+  const withNew = resolveMentorSegments(
+    MENTOR_SEGMENTS,
+    [
+      {
+        id: newId,
+        isNew: true,
+        segmentId: unknownId,
+        headline: "LNG trader",
+        years: 8,
+        tags: ["LNG"],
+      },
+    ],
+    undefined,
+    customShelves
+  );
+  ok(
+    "Unknown target sends new applications to Unassigned, never a phantom segment",
+    withNew.find((s) => s.id === UNASSIGNED_SEGMENT_ID)?.mentors.some((m) => m.id === newId) ===
+      true && !withNew.some((s) => s.id === unknownId)
+  );
+
+  const baseMentor: MentorProfile = {
+    id: "CHECK-01",
+    years: 5,
+    headline: "Headline",
+    bio: "Bio",
+    tags: [],
+    sampleReply: "Reply",
+    track: "both",
+  };
+  const trackSegments = [
+    toPublishedMentorSegment(
+      {
+        id: "career-seg",
+        num: "1",
+        title: "Career",
+        blurb: "",
+        mentors: [baseMentor, { ...baseMentor, id: "CHECK-C", track: "career" }],
+      },
+      { track: "career" }
+    ),
+    toPublishedMentorSegment(
+      {
+        id: "sales-seg",
+        num: "2",
+        title: "Sales",
+        blurb: "",
+        mentors: [baseMentor, { ...baseMentor, id: "CHECK-S", track: "sales" }],
+      },
+      { track: "sales" }
+    ),
+    toPublishedMentorSegment(
+      {
+        id: "both-seg",
+        num: "3",
+        title: "Both",
+        blurb: "",
+        mentors: [
+          baseMentor,
+          { ...baseMentor, id: "CHECK-C2", track: "career" },
+          { ...baseMentor, id: "CHECK-S2", track: "sales" },
+        ],
+      },
+      { track: "both" }
+    ),
+    toPublishedMentorSegment({
+      id: "legacy-seg",
+      num: "4",
+      title: "Legacy",
+      blurb: "",
+      mentors: [baseMentor],
+    }),
+  ];
+  const careerVisible = filterMentorSegmentsForTrack(trackSegments, "CAREER");
+  const salesVisible = filterMentorSegmentsForTrack(trackSegments, "SALES");
+  ok(
+    "Segment-level track visibility wins over mentor track for career/sales/both",
+    !careerVisible.some((s) => s.id === "sales-seg") &&
+      !salesVisible.some((s) => s.id === "career-seg") &&
+      careerVisible.find((s) => s.id === "career-seg")?.mentors.every((m) => m.track !== "sales") ===
+        true &&
+      careerVisible
+        .find((s) => s.id === "both-seg")
+        ?.mentors.every((m) => m.track !== "sales") === true &&
+      salesVisible
+        .find((s) => s.id === "sales-seg")
+        ?.mentors.every((m) => m.track !== "career") === true &&
+      careerVisible.some((s) => s.id === "legacy-seg") &&
+      salesVisible.some((s) => s.id === "legacy-seg")
+  );
+
+  const advisory = toPublishedMentorSegment({
+    id: "sales-advisory",
+    num: "5",
+    title: "Sales Advisory",
+    blurb: "",
+    mentors: [baseMentor],
+  });
+  ok(
+    "Sales Advisory stays hidden on Career even when its track is unset",
+    filterMentorSegmentsForTrack([advisory], "CAREER").length === 0 &&
+      filterMentorSegmentsForTrack([advisory], "SALES").length === 1
+  );
+
+  ok(
+    "Question API keeps existing segment map and never sends a custom id raw",
+    SEGMENT_API_MAP["physical-paper"] === "physical-trading" &&
+      resolveQuestionSegment(customId) === QUESTION_SEGMENT_FALLBACK &&
+      resolveQuestionSegment("") === QUESTION_SEGMENT_FALLBACK
+  );
+  const questionRouteSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/app/api/mentor-connect/route.ts"),
+    "utf8"
+  );
+  ok(
+    "Question API fallback is an allowed enum value",
+    questionRouteSrc.includes(`"${QUESTION_SEGMENT_FALLBACK}"`)
+  );
+
+  const editorSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/app/admin/editors/mentor-connect-editor.tsx"),
+    "utf8"
+  );
+  ok(
+    "Admin editor exposes add/remove/custom track controls and assignment hint",
+    editorSrc.includes("Add segment") &&
+      editorSrc.includes("Remove custom segment") &&
+      editorSrc.includes("Track visibility") &&
+      editorSrc.includes("generateMentorSegmentId") &&
+      editorSrc.includes("isBuiltInMentorSegmentId") &&
+      editorSrc.includes("Built-in segments cannot be removed") &&
+      editorSrc.includes("<strong>Mentors</strong> tab")
+  );
+
+  const detailSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/app/admin/admin-mentor-detail.tsx"),
+    "utf8"
+  );
+  ok(
+    "Mentor detail sends segmentId for static profiles and limits Unassigned to new/pending",
+    detailSrc.includes("segmentId: form.segmentId") &&
+      !detailSrc.includes("...(mentor.isNew && { segmentId") &&
+      detailSrc.includes("opt.id !== UNASSIGNED_SEGMENT_ID ||") &&
+      detailSrc.includes('mentor.status === "pending"')
+  );
+
+  const adminClientSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/app/admin/admin-client.tsx"),
+    "utf8"
+  );
+  ok(
+    "Admin segment dropdown options include CMS-created segments",
+    adminClientSrc.includes("...mentorSegments,") &&
+      adminClientSrc.includes("CMS-created segments")
+  );
+
+  const adminOnlyProfile: MentorProfile = {
+    ...baseMentor,
+    id: "PT-ADMIN-CHECK",
+    name: "Real Name",
+    email: "real@example.com",
+    company: "Vitol",
+    linkedIn: "https://linkedin.com/in/real",
+    location: "Singapore",
+    role: "Trader",
+    commodityDesk: "Crude",
+    status: "active",
+    isNew: false,
+  };
+  const publicSegment = toPublishedMentorSegment(
+    { id: "public-seg", num: "1", title: "Public", blurb: "", mentors: [adminOnlyProfile] },
+    undefined,
+    () => "10+ answers"
+  );
+  const serialized = JSON.stringify(publicSegment);
+  ok(
+    "Public mentor segment output contains no admin-only fields",
+    !["name", "email", "company", "linkedIn", "location", "role", "commodityDesk", "status", "isNew"].some(
+      (field) => serialized.includes(`"${field}"`)
+    ) &&
+      publicSegment.mentors[0]?.id === "PT-ADMIN-CHECK" &&
+      publicSegment.track === "both" &&
+      publicSegment.mentors[0]?.recognitionLabel === "10+ answers"
+  );
+}
+
 void verifyPdfStampWrites()
   .then(() => verifyCountryWaitlistCms())
   .then(() => verifySalesNudgesTweaks())
@@ -5780,6 +6078,9 @@ void verifyPdfStampWrites()
     verifyBrandAssets();
   })
   .then(() => verifyFrancesFeedbackBatch())
+  .then(() => {
+    verifyCustomMentorSegments();
+  })
   .then(() => {
     console.log(failed === 0 ? "\n✅ All feedback/CMS checks passed." : `\n❌ ${failed} check(s) failed.`);
     process.exit(failed === 0 ? 0 : 1);

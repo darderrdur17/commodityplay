@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { X, Save, CheckCircle2, Clock, Ban } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { generateMentorId, isValidMentorId } from "@/data/mentors";
+import { generateMentorId, isValidMentorId, UNASSIGNED_SEGMENT_ID } from "@/data/mentors";
 import type { MentorAccessState } from "@/lib/mentor-profile-sync";
 
 export interface AdminMentorDetail {
@@ -23,15 +23,15 @@ export interface AdminMentorDetail {
   track: "career" | "sales" | "both";
   segmentTitle: string;
   status: "pending" | "active";
-  /** Current segment id — only meaningful for new/self-submitted entries that can be reassigned. */
+  /** Current segment id. Saved for every profile, including seeded ones, so admins can reassign any mentor. */
   segmentId: string;
-  /** True for brand-new (self-submitted or admin-added) entries — enables the segment-reassignment dropdown. */
+  /** True for brand-new (self-submitted or admin-added) entries — enables ID edits and the Unassigned option. */
   isNew: boolean;
   /** Whether a linked login account can currently act as a mentor for this profile. */
   mentorAccess: MentorAccessState;
 }
 
-/** Segment options for reassigning a new/pending mentor entry out of "Unassigned" (or between segments). */
+/** Segment options for reassigning any mentor between real segments (static and CMS-created). */
 export interface MentorSegmentOption {
   id: string;
   label: string;
@@ -135,7 +135,9 @@ export function AdminMentorDetailPanel({ mentor, segmentOptions, onClose, onSave
         role: form.role.trim() || null,
         commodityDesk: form.commodityDesk.trim() || null,
         track: form.track,
-        ...(mentor.isNew && { segmentId: form.segmentId }),
+        // Every profile — seeded or new — carries its target segment, so a static
+        // mentor moved here stays in the new segment after save.
+        segmentId: form.segmentId,
         ...(approve || mentor.status === "active" ? { status: "active" as const } : {}),
       }),
     });
@@ -251,23 +253,30 @@ export function AdminMentorDetailPanel({ mentor, segmentOptions, onClose, onSave
             </div>
           </div>
 
-          {mentor.isNew && (
-            <div className="space-y-1.5">
-              <label className="block text-xs font-bold uppercase tracking-wider text-muted-fg">Segment</label>
-              <select
-                className="w-full border border-border rounded-lg px-3 py-2 text-sm"
-                value={form.segmentId}
-                onChange={(e) => setForm((f) => ({ ...f, segmentId: e.target.value }))}
-              >
-                {segmentOptions.map((opt) => (
+          <div className="space-y-1.5">
+            <label className="block text-xs font-bold uppercase tracking-wider text-muted-fg">Segment</label>
+            <select
+              className="w-full border border-border rounded-lg px-3 py-2 text-sm"
+              value={form.segmentId}
+              onChange={(e) => setForm((f) => ({ ...f, segmentId: e.target.value }))}
+            >
+              {segmentOptions
+                .filter(
+                  (opt) =>
+                    opt.id !== UNASSIGNED_SEGMENT_ID ||
+                    mentor.isNew ||
+                    mentor.status === "pending"
+                )
+                .map((opt) => (
                   <option key={opt.id} value={opt.id}>{opt.label}</option>
                 ))}
-              </select>
-              <p className="text-xs text-muted-fg">
-                Self-submitted application — assign the segment this mentor best fits.
-              </p>
-            </div>
-          )}
+            </select>
+            <p className="text-xs text-muted-fg">
+              {mentor.isNew || mentor.status === "pending"
+                ? "Self-submitted application — assign the segment this mentor best fits."
+                : "Move this mentor to any segment, including one added in the Mentor Connect tab."}
+            </p>
+          </div>
 
           {mentor.isNew ? (
             <div className="space-y-1.5">

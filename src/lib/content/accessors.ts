@@ -59,6 +59,7 @@ import {
 import { normalizeAccountIntelligencePayload } from "@/lib/content/account-intelligence-schema";
 import {
   DEFAULT_MENTOR_CONNECT_CONTENT,
+  mentorConnectCustomSegments,
   type MentorConnectHero,
   type MentorConnectHowItWorks,
 } from "@/data/mentor-connect-content";
@@ -91,7 +92,7 @@ import {
 import {
   MENTOR_SEGMENTS,
   UNASSIGNED_SEGMENT_ID,
-  toPublicMentorProfile,
+  toPublishedMentorSegment,
   type PublishedMentorSegment,
 } from "@/data/mentors";
 import {
@@ -460,8 +461,21 @@ export async function getLibraryContent(): Promise<{
  * applications — neither must ever be exposed to end users.
  */
 export async function getResolvedMentorSegments() {
-  const data = await getContentModulePayload<Partial<MentorOverridesPayload>>("mentors");
-  return resolveMentorSegments(MENTOR_SEGMENTS, data?.overrides ?? [], data?.order);
+  const [data, mentorConnectCms] = await Promise.all([
+    getContentModulePayload<Partial<MentorOverridesPayload>>("mentors"),
+    getContentModulePayload("mentor-connect"),
+  ]);
+  // Admin options must include custom CMS-only segments even before a mentor is
+  // assigned to them, so the Mentors tab can assign someone into a new segment.
+  const customSegments = mentorConnectCustomSegments(
+    normalizeMentorConnectPayload(mentorConnectCms ?? {}).segments
+  );
+  return resolveMentorSegments(
+    MENTOR_SEGMENTS,
+    data?.overrides ?? [],
+    data?.order,
+    customSegments
+  );
 }
 
 /**
@@ -481,30 +495,28 @@ export async function getPublishedMentorSegments(): Promise<PublishedMentorSegme
   const normalized = normalizeMentorConnectPayload(mentorConnectCms ?? {});
   const copyById = new Map(normalized.segments.map((s) => [s.id, s]));
   const rewardRungs = normalized.rewardLadder.rungs;
-  const resolved = resolveMentorSegments(MENTOR_SEGMENTS, mentorsCms?.overrides ?? [], mentorsCms?.order);
+  // Custom segments live only in the mentor-connect payload. Pass them as empty
+  // shelves so reassigned/new mentors can populate them without editing mentors.json.
+  const customSegments = mentorConnectCustomSegments(normalized.segments);
+  const resolved = resolveMentorSegments(
+    MENTOR_SEGMENTS,
+    mentorsCms?.overrides ?? [],
+    mentorsCms?.order,
+    customSegments
+  );
   return resolved
     .filter((seg) => seg.id !== UNASSIGNED_SEGMENT_ID)
-    .map((seg) => {
-      const copy = copyById.get(seg.id);
-      return {
-        id: seg.id,
-        num: seg.num,
-        title: copy?.title ?? seg.title,
-        blurb: copy?.blurb ?? seg.blurb,
-        mentors: seg.mentors
-          .filter((m) => (m.status ?? "active") === "active")
-          .map((m) => {
-            const live = overlayMentorLiveContact(
-              { id: m.id, email: m.email ?? null, company: m.company ?? null },
-              liveByProfileId,
-              liveByEmail
-            );
-            const answeredCount = mentorAnsweredCountForEmail(answeredCounts, live.email);
-            const progress = computeMentorRewardProgress(answeredCount, rewardRungs);
-            return toPublicMentorProfile(m, progress.recognitionLabel);
-          }),
-      };
-    })
+    .map((seg) =>
+      toPublishedMentorSegment(seg, copyById.get(seg.id), (mentor) => {
+        const live = overlayMentorLiveContact(
+          { id: mentor.id, email: mentor.email ?? null, company: mentor.company ?? null },
+          liveByProfileId,
+          liveByEmail
+        );
+        const answeredCount = mentorAnsweredCountForEmail(answeredCounts, live.email);
+        return computeMentorRewardProgress(answeredCount, rewardRungs).recognitionLabel;
+      })
+    )
     .filter((seg) => seg.mentors.length > 0);
 }
 

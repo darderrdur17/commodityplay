@@ -3,8 +3,9 @@ import type {
   LandingContent,
   LandingTrackFeature,
 } from "@/data/landing-content";
-import type { MentorOverride, MentorProfile, MentorSegment } from "@/data/mentors";
+import type { MentorOverride, MentorProfile, MentorSegment, MentorTrack } from "@/data/mentors";
 import { UNASSIGNED_SEGMENT_ID } from "@/data/mentors";
+import type { MentorConnectSegmentCopy } from "@/data/mentor-connect-content";
 
 /**
  * SERVER-ONLY merge helpers — used by getLandingContent(), mergeLandingContent(), and
@@ -90,6 +91,60 @@ export function mergeByKey<T>(
  */
 export function resolveEditableList<T>(defaults: T[], cms?: T[]): T[] {
   return cms && cms.length > 0 ? cms : defaults;
+}
+
+function isMentorTrack(value: unknown): value is MentorTrack {
+  return value === "career" || value === "sales" || value === "both";
+}
+
+/**
+ * Mentor Connect segments are CMS-owned once the admin has saved a `segments` array.
+ *
+ * `mergeByKey` cannot be used here: it iterates over defaults, so every admin-added
+ * segment is silently dropped. This resolver keeps the saved order and contents (so
+ * edits, additions, removals and reordering all survive), backfills missing fields on
+ * legacy saved rows, and re-appends only *built-in* rows missing from an old payload —
+ * never a custom row the admin deliberately removed. Legacy rows without `track`
+ * resolve to "both".
+ */
+export function resolveMentorConnectSegmentCopy(
+  defaults: MentorConnectSegmentCopy[],
+  cms?: MentorConnectSegmentCopy[]
+): MentorConnectSegmentCopy[] {
+  const normalizeRow = (row: MentorConnectSegmentCopy): MentorConnectSegmentCopy => ({
+    id: row.id,
+    title: row.title,
+    blurb: row.blurb,
+    track: isMentorTrack(row.track) ? row.track : "both",
+  });
+
+  if (!cms?.length) return defaults.map(normalizeRow);
+
+  const defaultById = new Map(defaults.map((row) => [row.id, row] as const));
+  const seen = new Set<string>();
+  const merged: MentorConnectSegmentCopy[] = [];
+
+  for (const row of cms) {
+    if (!row?.id || seen.has(row.id)) continue;
+    seen.add(row.id);
+    const base = defaultById.get(row.id);
+    merged.push(
+      normalizeRow({
+        id: row.id,
+        title: row.title ?? base?.title ?? "",
+        blurb: row.blurb ?? base?.blurb ?? "",
+        track: isMentorTrack(row.track) ? row.track : base?.track ?? "both",
+      })
+    );
+  }
+
+  // Old saved payloads can predate a built-in segment. Built-ins are code-owned and
+  // must stay visible in the editor; removed custom segments are not in `defaults`,
+  // so they are intentionally not resurrected.
+  for (const row of defaults) {
+    if (!seen.has(row.id)) merged.push(normalizeRow(row));
+  }
+  return merged;
 }
 
 const LEGACY_SALES_TRACK_SEED: { title: string; desc: string }[] = [
@@ -612,6 +667,30 @@ function synthesizeMentorProfile(override: MentorOverride): MentorProfile {
   };
 }
 
+/** Apply a saved override to a static profile. Only present fields win. */
+function applyMentorOverride(mentor: MentorProfile, override?: MentorOverride): MentorProfile {
+  if (!override) {
+    return { ...mentor, track: mentor.track ?? "both", status: mentor.status ?? "active" };
+  }
+  return {
+    ...mentor,
+    headline: override.headline ?? mentor.headline,
+    years: override.years ?? mentor.years,
+    bio: override.bio ?? mentor.bio,
+    sampleReply: override.sampleReply ?? mentor.sampleReply,
+    tags: override.tags ?? mentor.tags,
+    name: override.name ?? mentor.name,
+    email: override.email ?? mentor.email,
+    company: override.company ?? mentor.company,
+    linkedIn: override.linkedIn ?? mentor.linkedIn,
+    location: override.location ?? mentor.location,
+    role: override.role ?? mentor.role,
+    commodityDesk: override.commodityDesk ?? mentor.commodityDesk,
+    track: override.track ?? mentor.track ?? "both",
+    status: override.status ?? mentor.status ?? "active",
+  };
+}
+
 /**
  * Layer admin-saved mentor overrides (from the "mentors" CMS module) over the static
  * mentors.json defaults, keyed by mentor id. Only fields present on the override are
@@ -619,23 +698,31 @@ function synthesizeMentorProfile(override: MentorOverride): MentorProfile {
  * "both" for profiles that have never been given an explicit track. `name`/`email`/
  * `company` are admin-only identity fields and must never reach public-facing surfaces.
  *
+ * `segmentId` is honoured on EVERY non-deleted override. A static mentor whose override
+ * targets another real segment is moved there (so admin-created segments go live as
+ * soon as mentors are assigned). Unknown ids — including a deleted custom segment and
+ * the "Unassigned" pseudo-segment — are ignored for static mentors so no mentor is
+ * lost; brand-new entries with an unknown target fall back to "Unassigned".
+ *
  * Overrides with `isNew: true` don't match any static mentor — they're brand-new
  * entries (self-submitted applications via /mentor-apply, or admin-added mentors)
  * and are synthesized into full profile rows, grouped by `segmentId` into the segment
- * the applicant picked. Entries with no matching real segment (or `segmentId` unset /
- * `UNASSIGNED_SEGMENT_ID`) land in a synthetic "Unassigned" segment appended at the
- * end — this pseudo-segment exists only in the resolved output (admin Mentors tab),
- * never in the static defaults, so it's invisible to any public-facing consumer that
- * reads `MENTOR_SEGMENTS` directly.
+ * the applicant picked. Entries with no matching real segment land in a synthetic
+ * "Unassigned" segment appended at the end — this pseudo-segment exists only in the
+ * resolved output (admin Mentors tab), never in the static defaults, so it's invisible
+ * to any public-facing consumer that reads `MENTOR_SEGMENTS` directly.
  *
- * `order` is an optional list of mentor ids. Each segment's mentors are sorted by
+ * `customSegments` are optional CMS-owned segment shells (no static mentors). They are
+ * appended as empty segments so both new and reassigned mentors can target them
+ * without changing mentors.json. `order` sorts each segment's mentors by
  * `order.indexOf(id)`; missing ids (`-1`) sort as Infinity and keep their natural
  * (stable) position. Tombstoned ids are already excluded before this sort.
  */
 export function resolveMentorSegments(
   defaults: MentorSegment[],
   overrides: MentorOverride[],
-  order?: string[]
+  order?: string[],
+  customSegments: MentorSegment[] = []
 ): MentorSegment[] {
   const overrideMap = new Map(overrides.map((o) => [o.id, o]));
   const defaultIds = new Set(defaults.flatMap((s) => s.mentors.map((m) => m.id)));
@@ -649,31 +736,51 @@ export function resolveMentorSegments(
   );
   const suppressedIds = new Set([...deletedIds, ...reclaimedSeedIds]);
 
-  const resolved: MentorSegment[] = defaults.map((segment) => ({
-    ...segment,
-    mentors: segment.mentors
-      .filter((mentor) => !suppressedIds.has(mentor.id))
-      .map((mentor): MentorProfile => {
-        const override = overrideMap.get(mentor.id);
-        return {
-          ...mentor,
-          headline: override?.headline ?? mentor.headline,
-          years: override?.years ?? mentor.years,
-          bio: override?.bio ?? mentor.bio,
-          sampleReply: override?.sampleReply ?? mentor.sampleReply,
-          tags: override?.tags ?? mentor.tags,
-          name: override?.name ?? mentor.name,
-          email: override?.email ?? mentor.email,
-          company: override?.company ?? mentor.company,
-          linkedIn: override?.linkedIn ?? mentor.linkedIn,
-          location: override?.location ?? mentor.location,
-          role: override?.role ?? mentor.role,
-          commodityDesk: override?.commodityDesk ?? mentor.commodityDesk,
-          track: override?.track ?? mentor.track ?? "both",
-          status: override?.status ?? mentor.status ?? "active",
-        };
-      }),
-  }));
+  // "Unassigned" is an admin-only bucket for new applications, never a target for a
+  // static profile. Custom segment ids are valid targets only while present in CMS.
+  const customIds = new Set(
+    customSegments
+      .map((s) => s.id)
+      .filter((id) => id && id !== UNASSIGNED_SEGMENT_ID && !defaultIds.has(id))
+  );
+  const validTargetIds = new Set([...defaults.map((s) => s.id), ...customIds]);
+  const movedByTarget = new Map<string, MentorProfile[]>();
+
+  const resolved: MentorSegment[] = defaults.map((segment) => {
+    const kept: MentorProfile[] = [];
+    for (const mentor of segment.mentors) {
+      if (suppressedIds.has(mentor.id)) continue;
+      const override = overrideMap.get(mentor.id);
+      const profile = applyMentorOverride(mentor, override);
+      const target = override?.segmentId;
+      if (
+        target &&
+        target !== segment.id &&
+        target !== UNASSIGNED_SEGMENT_ID &&
+        validTargetIds.has(target)
+      ) {
+        const moved = movedByTarget.get(target) ?? [];
+        moved.push(profile);
+        movedByTarget.set(target, moved);
+      } else {
+        kept.push(profile);
+      }
+    }
+    return { ...segment, mentors: kept };
+  });
+
+  // CMS-only segments become live shelves as soon as a mentor targets them.
+  for (const segment of customSegments) {
+    if (!customIds.has(segment.id)) continue;
+    resolved.push({ ...segment, mentors: [] });
+  }
+
+  for (const [targetId, mentors] of movedByTarget) {
+    const idx = resolved.findIndex((s) => s.id === targetId);
+    if (idx < 0) continue;
+    const target = resolved[idx]!;
+    resolved[idx] = { ...target, mentors: [...target.mentors, ...mentors] };
+  }
 
   const newOverrides = overrides.filter((o) => o.isNew && !o.deleted);
   const segmentIndexById = new Map(resolved.map((s, i) => [s.id, i] as const));
@@ -687,10 +794,8 @@ export function resolveMentorSegments(
         : undefined;
 
     if (targetIdx !== undefined) {
-      resolved[targetIdx] = {
-        ...resolved[targetIdx],
-        mentors: [...resolved[targetIdx].mentors, profile],
-      };
+      const target = resolved[targetIdx]!;
+      resolved[targetIdx] = { ...target, mentors: [...target.mentors, profile] };
     } else {
       unassigned.push(profile);
     }

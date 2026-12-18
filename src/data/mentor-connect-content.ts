@@ -1,5 +1,10 @@
 import { formatContentPlaceholders } from "@/lib/content/content-stat-placeholders";
-import { MENTOR_SEGMENTS } from "@/data/mentors";
+import {
+  MENTOR_SEGMENTS,
+  UNASSIGNED_SEGMENT_ID,
+  type MentorSegment,
+  type MentorTrack,
+} from "@/data/mentors";
 import {
   DEFAULT_MENTOR_APPLY_PAGE_COPY,
   type MentorApplyPageCopy,
@@ -27,11 +32,13 @@ export interface MentorConnectCategory {
   track: "career" | "sales" | "both";
 }
 
-/** Per-segment title and caption shown on the Mentor Connect browse grid. */
+/** Per-segment title, caption and track visibility shown on the Mentor Connect browse grid. */
 export interface MentorConnectSegmentCopy {
   id: string;
   title: string;
   blurb: string;
+  /** Legacy saved rows have no track; they resolve to "both". */
+  track?: MentorTrack;
 }
 
 export interface MentorConnectStep {
@@ -91,7 +98,65 @@ export const DEFAULT_MENTOR_CONNECT_HOW_IT_WORKS: MentorConnectHowItWorks = {
 };
 
 export function defaultMentorConnectSegments(): MentorConnectSegmentCopy[] {
-  return MENTOR_SEGMENTS.map((s) => ({ id: s.id, title: s.title, blurb: s.blurb }));
+  return MENTOR_SEGMENTS.map((s) => ({
+    id: s.id,
+    title: s.title,
+    blurb: s.blurb,
+    track: s.track ?? "both",
+  }));
+}
+
+/** Built-in segment ids come from mentors.json and are code-owned (not removable in CMS). */
+export const BUILT_IN_MENTOR_SEGMENT_IDS: ReadonlySet<string> = new Set(
+  MENTOR_SEGMENTS.map((s) => s.id)
+);
+
+export function isBuiltInMentorSegmentId(id: string): boolean {
+  return BUILT_IN_MENTOR_SEGMENT_IDS.has(id);
+}
+
+/**
+ * Collision-resistant id for an admin-added segment. The `custom-` prefix plus a
+ * timestamp/random suffix keeps it clear of seeded ids (`physical-paper`) and of
+ * tracked pseudo/custom ids such as `sales-advisory`.
+ */
+export function generateMentorSegmentId(title: string, existingIds: string[] = []): string {
+  const slug =
+    title
+      .toLowerCase()
+      .normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 32) || "segment";
+  const stamp = Date.now().toString(36);
+  let id = `custom-${slug}-${stamp}-${Math.random().toString(36).slice(2, 7)}`;
+  // Defensive: even a timestamp collision must never overwrite another row.
+  while (existingIds.includes(id) || id === UNASSIGNED_SEGMENT_ID) {
+    id = `custom-${slug}-${stamp}-${Math.random().toString(36).slice(2, 9)}`;
+  }
+  return id;
+}
+
+/**
+ * CMS-only segment shells for the segment resolver. Built-ins stay in mentors.json;
+ * custom segments live entirely in the `mentor-connect` payload, so they are handed
+ * to the resolver as empty shelves that mentors can be assigned to.
+ */
+export function mentorConnectCustomSegments(copy: MentorConnectSegmentCopy[]): MentorSegment[] {
+  return copy
+    .filter(
+      (s) =>
+        Boolean(s?.id) && !isBuiltInMentorSegmentId(s.id) && s.id !== UNASSIGNED_SEGMENT_ID
+    )
+    .map((s) => ({
+      id: s.id,
+      num: "•",
+      title: s.title,
+      blurb: s.blurb,
+      track: s.track ?? "both",
+      mentors: [],
+    }));
 }
 
 export const DEFAULT_MENTOR_CONNECT_CONTENT: MentorConnectContent = {

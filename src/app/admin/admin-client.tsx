@@ -543,10 +543,16 @@ export function AdminClient({
 
   const selectedDemoEmail = demoEmails.find((e) => e.id === selectedEmailId);
 
-  // Segment choices for the "reassign segment" dropdown — real segments plus the
-  // synthetic "Unassigned" bucket (only ever present once a new application exists).
+  // Segment choices for the "reassign segment" dropdown. The API returns static plus
+  // CMS-created segments (empty custom shelves included); keep static fallbacks in
+  // case the admin payload is still loading. The Unassigned bucket is only offered
+  // to new/pending entries inside the detail modal.
+  const optionSegments = [
+    ...mentorSegments,
+    ...MENTOR_SEGMENTS.filter((s) => !mentorSegments.some((row) => row.id === s.id)),
+  ];
   const mentorSegmentOptions: MentorSegmentOption[] = [
-    ...MENTOR_SEGMENTS.map((s) => ({ id: s.id, label: `${s.num} ${s.title}` })),
+    ...optionSegments.map((s) => ({ id: s.id, label: `${s.num} ${s.title}`.trim() })),
     { id: UNASSIGNED_SEGMENT_ID, label: "Unassigned" },
   ];
 
