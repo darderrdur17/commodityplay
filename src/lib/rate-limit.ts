@@ -91,6 +91,14 @@ export const RATE_LIMITS = {
    * any human pattern (one signup, maybe a correction) and caps automated fill.
    */
   leadCapture: { limit: 10, windowMs: 60 * 60 * 1000 },
+  /**
+   * Career "Get an email sample" requests: 5 per hour per (ip + email).
+   *
+   * Each accepted POST sends a real email, so this must be capped even though
+   * the visitor is anonymous. Keying on both IP and address stops one machine
+   * from spraying many inboxes while still allowing a shared office IP.
+   */
+  careerEmailSample: { limit: 5, windowMs: 60 * 60 * 1000 },
 } as const satisfies Record<string, RateLimitRule>;
 
 const buckets = new Map<string, number[]>();

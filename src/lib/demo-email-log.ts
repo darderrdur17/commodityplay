@@ -18,6 +18,7 @@ export type DemoEmailKind =
   | "operator_mentor_connect"
   | "operator_job_chat"
   | "password_reset"
+  | "career_sample"
   | "email_template_test";
 
 const DEMO_EMAIL_KIND_LABELS: Record<DemoEmailKind, string> = {
@@ -37,6 +38,7 @@ const DEMO_EMAIL_KIND_LABELS: Record<DemoEmailKind, string> = {
   operator_mentor_connect: "Mentor Connect question to Support",
   operator_job_chat: "Job chat message to Support",
   password_reset: "Password reset link",
+  career_sample: "Career market note sample",
   email_template_test: "Test send from Email Templates",
 };
 

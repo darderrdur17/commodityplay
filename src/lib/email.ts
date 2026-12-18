@@ -3,7 +3,14 @@ import { logDemoEmail, type DemoEmailKind } from "@/lib/demo-email-log";
 import type { SiteFooterContent } from "@/data/footer-content";
 import { tryReadPublishedPayload } from "@/lib/content/repository";
 import { mergeSiteFooterContent, normalizeOperatorNotifyEmails } from "@/lib/content/footer-schema";
-import { BRAND_NAME, BRAND_SITE_URL, BRAND_TAGLINE, BRAND_EMAIL_SUPPORT } from "@/lib/brand";
+import {
+  BRAND_NAME,
+  BRAND_SITE_URL,
+  BRAND_TAGLINE,
+  BRAND_EMAIL_SUPPORT,
+  BRAND_EMAIL_HELLO,
+} from "@/lib/brand";
+import { CAREER_MARKET_NOTE } from "@/data/market-notes";
 import { jobChatRespondUrl } from "@/lib/job-chat";
 import type { JobChatMessage } from "@/lib/job-chat";
 import {
@@ -180,6 +187,8 @@ export async function sendAndLog(params: {
   subject: string;
   html: string;
   text?: string;
+  /** Override only when a surface must come from a specific public inbox. */
+  from?: string;
 }): Promise<SendEmailResult> {
   let result: SendEmailResult;
 
@@ -189,7 +198,7 @@ export async function sendAndLog(params: {
   } else {
     try {
       const { data, error } = await resend.emails.send({
-        from: fromAddress(),
+        from: params.from ?? fromAddress(),
         to: params.to,
         subject: params.subject,
         html: params.html,
@@ -393,6 +402,65 @@ function escapeHtml(text: string): string {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+/** Subject and fixed copy for the "Get an email sample" opt-in-free sample. */
+export const CAREER_SAMPLE_EMAIL_SUBJECT = `A sample Market Note from ${BRAND_NAME}`;
+export const CAREER_SAMPLE_EMAIL_COPY = {
+  intro: "This is the short weekly note we send to learners. It takes one market move and shows how a desk would explain it in an interview.",
+  closing: "That is the format: one idea, the desk's framing, and the wording to use. Reply to this email if you want the full note.",
+} as const;
+
+/**
+ * The public inbox for the career sample. Never invent a new sender: the live
+ * address is `BRAND_EMAIL_HELLO` (hello@commodityplay.ai), and production sets
+ * `RESEND_FROM_EMAIL` to that same mailbox. The fallback here is only for local
+ * development where Resend is not configured.
+ */
+export function careerSampleFromAddress(): string {
+  return process.env.RESEND_FROM_EMAIL || `${BRAND_NAME} <${BRAND_EMAIL_HELLO}>`;
+}
+
+/**
+ * Pure builder — no CMS read, no network, no recipient input. Sample copy comes
+ * from the bundled career market note so the email always matches the strip the
+ * visitor just read. Every interpolated value is HTML-escaped.
+ */
+export function buildCareerSampleEmail(): RenderedEmail {
+  const topics = CAREER_MARKET_NOTE.topics.slice(0, 3);
+  const text = joinTextBlocks(
+    CAREER_SAMPLE_EMAIL_COPY.intro,
+    `${CAREER_MARKET_NOTE.title}\n${CAREER_MARKET_NOTE.description}`,
+    "In this note:",
+    topics.map((topic) => `- ${topic.title}`).join("\n"),
+    CAREER_SAMPLE_EMAIL_COPY.closing
+  );
+  const topicRows = topics
+    .map((topic) => `<li style="margin-bottom:8px">${escapeHtml(topic.title)}</li>`)
+    .join("");
+  const html = `
+      <div style="font-family:system-ui,sans-serif;max-width:560px;margin:0 auto;color:#1a1a1a">
+        <p style="color:#0830a0;font-weight:700;font-size:12px;letter-spacing:0.08em;text-transform:uppercase">${escapeHtml(BRAND_NAME)} · Sample Note</p>
+        <h1 style="font-size:22px;margin:0 0 16px">${escapeHtml(CAREER_MARKET_NOTE.title)}</h1>
+        <p style="font-size:14px;line-height:1.6">${escapeHtml(CAREER_SAMPLE_EMAIL_COPY.intro)}</p>
+        <p style="font-size:14px;line-height:1.6">${escapeHtml(CAREER_MARKET_NOTE.description)}</p>
+        <p style="font-size:13px;font-weight:700;margin-top:20px">In this note:</p>
+        <ul style="font-size:14px;line-height:1.55;padding-left:20px">${topicRows}</ul>
+        <p style="font-size:14px;line-height:1.6">${escapeHtml(CAREER_SAMPLE_EMAIL_COPY.closing)}</p>
+        <p style="font-size:12px;color:#677184;margin-top:24px">${escapeHtml(BRAND_NAME)} · ${escapeHtml(BRAND_TAGLINE)}<br/>${escapeHtml(BRAND_EMAIL_HELLO)}</p>
+      </div>
+    `;
+  return { subject: CAREER_SAMPLE_EMAIL_SUBJECT, text, html };
+}
+
+/** Send the fixed sample from the public hello inbox and record it in the Email Log. */
+export async function sendCareerSampleEmail(to: string): Promise<SendEmailResult> {
+  return sendAndLog({
+    kind: "career_sample",
+    to,
+    ...buildCareerSampleEmail(),
+    from: careerSampleFromAddress(),
+  });
 }
 
 export interface JobChatQuestionEmailParams {

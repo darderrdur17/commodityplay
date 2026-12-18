@@ -11,10 +11,12 @@ export function MemberAccountSettings({
   initialEmail,
   initialCompany,
   initialProfession,
+  initialMarketingConsent,
 }: {
   initialEmail: string;
   initialCompany: string | null;
   initialProfession: string | null;
+  initialMarketingConsent: boolean;
 }) {
   const { update } = useSession();
   const [email, setEmail] = useState(initialEmail);
@@ -23,6 +25,30 @@ export function MemberAccountSettings({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [marketingConsent, setMarketingConsent] = useState(initialMarketingConsent);
+  const [consentState, setConsentState] = useState<"idle" | "pending" | "saved" | "error">("idle");
+
+  /** Consent is saved on its own, immediately — not with the profile form. */
+  async function onConsentChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const next = e.target.checked;
+    setMarketingConsent(next);
+    setConsentState("pending");
+    try {
+      const res = await fetch("/api/account/marketing-consent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ marketingConsent: next }),
+      });
+      if (!res.ok) throw new Error("Could not save consent");
+      const data = await res.json().catch(() => ({}));
+      setMarketingConsent(Boolean(data.marketingConsent ?? next));
+      setConsentState("saved");
+    } catch {
+      // Roll the checkbox back: the UI must not claim an opt-in was recorded.
+      setMarketingConsent(!next);
+      setConsentState("error");
+    }
+  }
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -88,6 +114,38 @@ export function MemberAccountSettings({
             onChange={(e) => setProfession(e.target.value)}
             placeholder="Optional"
           />
+        </div>
+        <div className="flex items-start gap-3">
+          <Mail className="w-4 h-4 text-muted-fg mt-3 shrink-0" />
+          <div>
+            <div className="flex items-center gap-2.5">
+              <input
+                id="marketing-consent"
+                type="checkbox"
+                checked={marketingConsent}
+                onChange={onConsentChange}
+                aria-describedby="marketing-consent-status"
+                className="w-4 h-4 shrink-0 cursor-pointer"
+              />
+              <label htmlFor="marketing-consent" className="text-sm text-gray-800 cursor-pointer">
+                Email Digest and occasional product updates
+              </label>
+            </div>
+            <p
+              id="marketing-consent-status"
+              role="status"
+              aria-live="polite"
+              className="ml-6 mt-1 text-xs text-muted-fg"
+            >
+              {consentState === "pending"
+                ? "Saving…"
+                : consentState === "saved"
+                  ? "Saved."
+                  : consentState === "error"
+                    ? "Could not save. Try again."
+                    : ""}
+            </p>
+          </div>
         </div>
         {error && (
           <p className="text-sm text-red-500 bg-red-50 border border-red-200 rounded-lg p-3">{error}</p>

@@ -5,6 +5,7 @@ import { normalizeEmail } from "@/lib/admin-access";
 import { isCountryName } from "@/data/countries";
 import { prisma } from "@/lib/prisma";
 import { notifyOperatorLead } from "@/lib/email";
+import { syncConsentForEmail } from "@/lib/marketing-consent";
 import { RATE_LIMITS, checkRateLimit, getClientIp, rateLimitKey, rateLimitResponse } from "@/lib/rate-limit";
 
 const schema = z.object({
@@ -116,12 +117,15 @@ export async function POST(req: NextRequest) {
       select: { id: true, email: true },
     });
 
-    // Add to email subscriber list
+    // Keep the existing starter-signup subscriber metadata (name + source),
+    // then let the shared helper make `subscribed` match the consent decision
+    // recorded on the account. One helper keeps both stores authoritative.
     await prisma.emailSubscriber.upsert({
       where: { email },
       update: { subscribed: true },
       create: { email, name, source: "starter-signup", subscribed: true },
     });
+    await syncConsentForEmail(email, marketingConsent, user.id);
 
     void notifyOperatorLead({
       kind: "operator_member_signup",

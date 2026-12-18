@@ -25,6 +25,7 @@ import { MembersStrip } from "@/components/landing/members-strip";
 import { ChapterAccordion } from "@/components/landing/chapter-accordion";
 import { CaseStudiesSection } from "@/components/landing/case-studies-section";
 import { MarketNoteStrip } from "@/components/landing/market-note-strip";
+import { EmailSampleDialog } from "@/components/landing/email-sample-dialog";
 import { MentorConnectSection } from "@/components/landing/mentor-connect-section";
 import { PricingCtaBand } from "@/components/landing/pricing-cta-band";
 import {
@@ -67,6 +68,7 @@ export function LandingPageClient({ content, edgeNotes, starterPackItems, starte
   const [activeTrack, setActiveTrack] = useState<Track>("career");
   const [modalOpen, setModalOpen] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
+  const [emailSampleOpen, setEmailSampleOpen] = useState(false);
 
   useEffect(() => {
     const track = searchParams.get("track");
@@ -258,7 +260,14 @@ export function LandingPageClient({ content, edgeNotes, starterPackItems, starte
           </section>
 
           <MarketNoteStrip
-            {...toMarketNoteStripProps(edgeNotes.career, CAREER_MARKET_NOTE.topics, { variant: "tags" })}
+            {...toMarketNoteStripProps(edgeNotes.career, CAREER_MARKET_NOTE.topics, {
+              variant: "tags",
+              // The CMS owns the label and href; `#email-sample` is the sentinel
+              // that turns the CTA into an action instead of a dead hash link.
+              ...(edgeNotes.career.ctaLink?.trim() === "#email-sample"
+                ? { ctaOnClick: () => setEmailSampleOpen(true) }
+                : {}),
+            })}
             sectionClassName="bg-primary-soft"
           />
 
@@ -380,6 +389,7 @@ export function LandingPageClient({ content, edgeNotes, starterPackItems, starte
         headline={starterPackHeadline || undefined}
       />
       <ContactModal open={contactOpen} onClose={() => setContactOpen(false)} />
+      <EmailSampleDialog open={emailSampleOpen} onClose={() => setEmailSampleOpen(false)} />
     </>
   );
 }

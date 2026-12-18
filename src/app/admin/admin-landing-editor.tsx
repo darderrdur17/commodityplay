@@ -546,7 +546,7 @@ export function AdminLandingEditor({
       {showCareer && (
       <>
       <Section
-        title="Career Track — Hero"
+        title="Learner Track — Hero"
         description="Track 1 hero section, plus the closing “Be part of industry community” band's buttons and image"
         defaultOpen
       >
@@ -834,7 +834,7 @@ export function AdminLandingEditor({
 
       <Section
         title="Case Studies"
-        description="Preview cards below What We Cover on the Career Track landing page (links to full case studies)"
+        description="Preview cards below What We Cover on the Learner Track landing page (links to full case studies)"
       >
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Section eyebrow">
@@ -1116,7 +1116,7 @@ export function AdminLandingEditor({
 
       <Section
         title="Career Feature Comparison"
-        description="Pricing comparison table shown on the Career Track landing page (Starter / Pro / Elite)"
+        description="Pricing comparison table shown on the Learner Track landing page (Starter / Pro / Elite)"
       >
         <ComparisonTableEditor
           table={content.pricing.comparison}
@@ -1129,7 +1129,7 @@ export function AdminLandingEditor({
         />
       </Section>
 
-      <Section title="Testimonials" description="Social proof cards below pricing on the Career Track landing page">
+      <Section title="Testimonials" description="Social proof cards below pricing on the Learner Track landing page">
         <Field label="Section eyebrow" hint="Optional — leave blank to show stars only">
           <TextInput
             value={content.testimonials.eyebrow ?? ""}

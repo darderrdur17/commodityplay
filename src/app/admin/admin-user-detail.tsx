@@ -24,6 +24,9 @@ export interface AdminUserDetail {
   mentorCreditsUsedThisMonth?: number;
   resumeCredits: number;
   onboardingDone?: boolean;
+  /** Read-only in this panel; surfaced as Opted in / Opted out in Customers. */
+  marketingConsent?: boolean | null;
+  marketingConsentAt?: string | null;
   stripeStatus?: string | null;
   stripeCurrentPeriodEnd?: string | null;
   stripeCustomerId?: string | null;

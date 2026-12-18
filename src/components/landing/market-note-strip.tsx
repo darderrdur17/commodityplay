@@ -111,7 +111,7 @@ export function MarketNoteStrip({
                 )}
                 {cta && (
                   <div className="mt-8 flex flex-wrap items-center gap-3">
-                    {cta.href ? (
+                    {cta.href && !cta.onClick ? (
                       <Link href={cta.href}>
                         <Button
                           size="lg"
@@ -151,35 +151,47 @@ export function MarketNoteStrip({
               <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-gray-400 mb-1">
                 {cardHeading}
               </p>
-              {variant === "bullets" ? (
-                <ul className="mt-2 space-y-0">
-                  {topics.map((topic, index) => (
-                    <li
-                      key={`${topic.tag ?? "topic"}-${index}`}
-                      className={`flex items-center gap-3 py-4 text-[14px] text-gray-800 ${
-                        index > 0 ? "border-t border-gray-100" : ""
-                      }`}
-                    >
-                      <span
-                        className="w-2 h-2 rounded-full flex-shrink-0"
-                        style={{ background: accentColor }}
+              {/*
+                Only the list scrolls — the heading stays put so a reader can
+                always see which card they are in. `tabIndex` makes the region
+                keyboard-scrollable; short lists are unaffected (no min-height).
+              */}
+              <div
+                role="region"
+                aria-label={cardHeading}
+                tabIndex={0}
+                className="max-h-[360px] overflow-y-auto"
+              >
+                {variant === "bullets" ? (
+                  <ul className="mt-2 space-y-0">
+                    {topics.map((topic, index) => (
+                      <li
+                        key={`${topic.tag ?? "topic"}-${index}`}
+                        className={`flex items-center gap-3 py-4 text-[14px] text-gray-800 ${
+                          index > 0 ? "border-t border-gray-100" : ""
+                        }`}
+                      >
+                        <span
+                          className="w-2 h-2 rounded-full flex-shrink-0"
+                          style={{ background: accentColor }}
+                        />
+                        {topic.title}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <ul>
+                    {topics.map((topic, index) => (
+                      <TalkingPointRow
+                        key={`${topic.tag ?? "topic"}-${index}`}
+                        topic={topic}
+                        index={index}
+                        tagStyle={tagStyle}
                       />
-                      {topic.title}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <ul>
-                  {topics.map((topic, index) => (
-                    <TalkingPointRow
-                      key={`${topic.tag ?? "topic"}-${index}`}
-                      topic={topic}
-                      index={index}
-                      tagStyle={tagStyle}
-                    />
-                  ))}
-                </ul>
-              )}
+                    ))}
+                  </ul>
+                )}
+              </div>
             </div>
           </Reveal>
         </div>

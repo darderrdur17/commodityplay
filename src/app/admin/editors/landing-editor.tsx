@@ -10,6 +10,7 @@ import {
   defaultCareerEdgeNote,
   defaultSalesEdgeNote,
   resolveSalesEdgeNote,
+  resolveWeeklyEdgeNote,
   type WeeklyEdgeNote,
 } from "@/lib/content/edge-notes";
 import { WeeklyEdgeNoteEditor } from "./sales-edge-note-editor";
@@ -116,7 +117,13 @@ export function LandingEditorWrapper({
   }, [contentVersion]);
 
   const rawPayload = (payload && typeof payload === "object" ? payload : {}) as Record<string, unknown>;
-  const careerEdgeNote = rawPayload.careerEdgeNote as WeeklyEdgeNote | undefined;
+  // Resolve on read so a legacy payload with no topics still shows the seeded
+  // Recent Topics card in the editor — the same values the public strip falls
+  // back to. `careerEdgeNote` is a live CMS key outside the Zod landing schema.
+  const careerEdgeNote = resolveWeeklyEdgeNote(
+    rawPayload.careerEdgeNote as WeeklyEdgeNote | undefined,
+    defaultCareerEdgeNote()
+  );
   const salesEdgeNote = resolveSalesEdgeNote(rawPayload.salesEdgeNote as WeeklyEdgeNote | undefined);
 
   const showCareerNote = track === "both" || track === "career";
@@ -149,7 +156,7 @@ export function LandingEditorWrapper({
               track === t ? "bg-primary-soft text-primary-400" : "bg-secondary text-muted-fg hover:bg-secondary/80"
             )}
           >
-            {t === "both" ? "All sections" : t === "career" ? "Career Track" : "Sales Track"}
+            {t === "both" ? "All sections" : t === "career" ? "Learner Track" : "Sales Track"}
           </button>
         ))}
       </div>
@@ -200,8 +207,9 @@ export function LandingEditorWrapper({
           <WeeklyEdgeNoteEditor
             note={careerEdgeNote}
             onChange={handleCareerEdgeNoteChange}
-            trackLabel="Career Track Only"
+            trackLabel="Learner Track Only"
             defaultNote={defaultCareerEdgeNote}
+            showTopics
           />
         </EditorSection>
       )}

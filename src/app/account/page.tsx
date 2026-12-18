@@ -13,7 +13,7 @@ import { getMentorCreditUsageForUser } from "@/lib/mentor-credits-server";
 import { formatMentorCreditsUsedLabel } from "@/lib/mentor-credits";
 import { isMentorAccount } from "@/lib/mentor-demo";
 import { mentorInboxWhere } from "@/lib/mentor-inbox-scope";
-import { User, Mail, CreditCard, Sparkles, Inbox, CheckCircle, Clock } from "lucide-react";
+import { User, Mail, CreditCard, Sparkles, Inbox, CheckCircle, Clock, type LucideIcon } from "lucide-react";
 import { MentorAccountSettings } from "@/components/account/mentor-account-settings";
 import { MemberAccountSettings } from "@/components/account/member-account-settings";
 
@@ -43,6 +43,7 @@ export default async function AccountPage() {
       stripeStatus: true,
       stripeCustomerId: true,
       createdAt: true,
+      marketingConsent: true,
     },
   });
   if (!user) redirect("/login");
@@ -71,6 +72,47 @@ export default async function AccountPage() {
   const tierInfo = TIER_LABELS[user.tier] || TIER_LABELS.STARTER;
   const personaLabel = resolveMemberPersonaLabel(user.track, user.persona, user.resumePersonaDone);
 
+  interface AccountRow {
+    icon: LucideIcon;
+    label: string;
+    value: string;
+    /** When set, the value itself is the quiz link (no duplicate row below). */
+    href?: string;
+  }
+  const rows: AccountRow[] = isMentorUser
+    ? [
+        { icon: Sparkles, label: "Persona", value: personaLabel ?? "Not set" },
+        { icon: Inbox, label: "Total requests received", value: String(mentorStats?.total ?? 0) },
+        { icon: CheckCircle, label: "Requests answered", value: String(mentorStats?.answered ?? 0) },
+        { icon: Clock, label: "Pending requests", value: String(mentorStats?.pending ?? 0) },
+        { icon: Mail, label: "Date joined", value: formatDate(user.createdAt) },
+      ]
+    : [
+        {
+          icon: User,
+          label: "Track",
+          value: user.track === "CAREER" ? "Professional Learner" : "Sell Into Firms",
+        },
+        {
+          icon: Sparkles,
+          label: "Persona",
+          value:
+            personaLabel ??
+            (user.track === "SALES" ? "Vendor / Supplier" : "Not Set - Take the persona quiz"),
+          ...(user.track === "CAREER" && !personaLabel
+            ? { href: "/resume-templates#quiz" }
+            : {}),
+        },
+        {
+          icon: CreditCard,
+          label: "Mentor credits",
+          value: mentorCreditUsage
+            ? `${formatMentorCreditsUsedLabel(mentorCreditUsage)} · ${mentorCreditUsage.monthLabel}`
+            : "For Elite access only",
+        },
+        { icon: Mail, label: "Member since", value: formatDate(user.createdAt) },
+      ];
+
   return (
     <div className="max-w-[640px] mx-auto px-4 sm:px-6 py-8 sm:py-10">
       <Reveal>
@@ -95,36 +137,17 @@ export default async function AccountPage() {
           </div>
 
           <div className="divide-y divide-border">
-            {(isMentorUser
-              ? [
-                  { icon: Sparkles, label: "Persona", value: personaLabel ?? "Not set" },
-                  { icon: Inbox, label: "Total requests received", value: String(mentorStats?.total ?? 0) },
-                  { icon: CheckCircle, label: "Requests answered", value: String(mentorStats?.answered ?? 0) },
-                  { icon: Clock, label: "Pending requests", value: String(mentorStats?.pending ?? 0) },
-                  { icon: Mail, label: "Date joined", value: formatDate(user.createdAt) },
-                ]
-              : [
-              { icon: User, label: "Track", value: user.track === "CAREER" ? "Build a Career" : "Sell Into Firms" },
-              {
-                icon: Sparkles,
-                label: "Persona",
-                value:
-                  personaLabel ??
-                  (user.track === "SALES" ? "Vendor / Supplier" : "Not set — take resume quiz"),
-              },
-              {
-                icon: CreditCard,
-                label: "Mentor credits",
-                value: mentorCreditUsage
-                  ? `${formatMentorCreditsUsedLabel(mentorCreditUsage)} · ${mentorCreditUsage.monthLabel}`
-                  : "Elite only",
-              },
-              { icon: Mail, label: "Member since", value: formatDate(user.createdAt) },
-            ]).map((row) => (
+            {rows.map((row) => (
               <div key={row.label} className="flex items-center gap-3 px-6 py-4">
                 <row.icon className="w-4 h-4 text-muted-fg" />
                 <span className="text-sm text-muted-fg flex-1">{row.label}</span>
-                <span className="text-xs font-medium text-gray-700">{row.value}</span>
+                {row.href ? (
+                  <Link href={row.href} className="text-xs font-medium text-primary-400 hover:underline">
+                    {row.value}
+                  </Link>
+                ) : (
+                  <span className="text-xs font-medium text-gray-700">{row.value}</span>
+                )}
               </div>
             ))}
           </div>
@@ -141,6 +164,7 @@ export default async function AccountPage() {
             initialEmail={user.email}
             initialCompany={user.company}
             initialProfession={user.profession}
+            initialMarketingConsent={user.marketingConsent ?? false}
           />
         )}
 
@@ -153,14 +177,6 @@ export default async function AccountPage() {
             hasStripeCustomer={Boolean(user.stripeCustomerId)}
             paymentsEnabled={isCheckoutConfigured()}
           />
-        )}
-
-        {!isMentorUser && !personaLabel && user.track === "CAREER" && (
-          <div className="text-center mt-4">
-            <Link href="/resume-templates#quiz" className="text-sm text-primary-400 hover:underline">
-              Take the resume persona quiz →
-            </Link>
-          </div>
         )}
       </Reveal>
     </div>

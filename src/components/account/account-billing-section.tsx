@@ -14,7 +14,6 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
   subscriptionPlanLabel,
-  subscriptionStatusLabel,
   subscriptionStatusTone,
   type BillingTier,
   type BillingTrack,
@@ -148,9 +147,9 @@ export function AccountBillingSection({
               statusTone === "muted" && "text-gray-500"
             )}
           >
-            {tier === "STARTER" && !hasStripeCustomer
-              ? "Free"
-              : subscriptionStatusLabel(stripeStatus)}
+            {tier === "STARTER"
+              ? "Free Membership"
+              : "Paid Membership"}
           </span>
         </div>
 

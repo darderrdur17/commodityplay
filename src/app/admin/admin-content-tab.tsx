@@ -74,7 +74,7 @@ const SIDEBAR_GROUPS: SidebarGroup[] = [
     label: "Landing Page",
     tier: "STARTER",
     items: [
-      { slug: "landing", label: "Career Track", track: "Career", tier: "STARTER" },
+      { slug: "landing", label: "Learner Track", track: "Career", tier: "STARTER" },
       { slug: "landing", label: "Sales Track", track: "Sales", tier: "STARTER" },
       {
         slug: "landing",
@@ -508,7 +508,7 @@ export function AdminContentTab({
   // landing page editor directly (e.g. from the "Edit this page" link on the live site).
   useEffect(() => {
     if (initialTrack) {
-      const label = initialTrack === "sales" ? "Sales Track" : "Career Track";
+      const label = initialTrack === "sales" ? "Sales Track" : "Learner Track";
       const track: TrackLabel = initialTrack === "sales" ? "Sales" : "Career";
       setSelected({ key: `landing::${label}`, slug: "landing", label, track });
       return;

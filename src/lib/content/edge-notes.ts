@@ -60,8 +60,10 @@ export function defaultCareerEdgeNote(): WeeklyEdgeNote {
     title: CAREER_MARKET_NOTE.title,
     description: CAREER_MARKET_NOTE.description,
     frequencyNote: "Delivered every Tuesday",
-    ctaLabel: "",
-    ctaLink: "",
+    // The career CTA is a real action, not a dead anchor: `#email-sample` is the
+    // sentinel the landing client turns into "open the sample-email dialog".
+    ctaLabel: "Get an email sample",
+    ctaLink: "#email-sample",
     topicsHeading: "Recent Topics",
     topics: CAREER_MARKET_NOTE.topics,
   };
@@ -128,6 +130,8 @@ export function toMarketNoteStripProps(
     variant?: "bullets" | "tags";
     demoUrlFallback?: string;
     demoOnClick?: () => void;
+    /** Primary CTA action (career sample-email dialog). When set, no navigation happens. */
+    ctaOnClick?: () => void;
     secondaryCtaAccent?: boolean;
   }
 ) {
@@ -153,6 +157,7 @@ export function toMarketNoteStripProps(
           cta: {
             label: note.ctaLabel || "Learn more",
             href: note.ctaLink,
+            ...(options?.ctaOnClick ? { onClick: options.ctaOnClick } : {}),
           },
         }
       : {}),
