@@ -14,17 +14,11 @@ import {
   formatMentorCreditsUsedLabel,
   type MentorCreditUsage,
 } from "@/lib/mentor-credits";
-import { filterMentorSegmentsForTrack } from "@/lib/mentor-segments";
+import {
+  filterMentorSegmentsForTrack,
+  resolveQuestionSegment,
+} from "@/lib/mentor-segments";
 import type { PublicMentorProfile, PublishedMentorSegment } from "@/data/mentors";
-
-const SEGMENT_API_MAP: Record<string, string> = {
-  "physical-paper": "physical-trading",
-  "shipping-logistics": "operations",
-  "risk-management": "finance",
-  "market-intelligence": "analytics",
-  "tools": "sales",
-  "sales-advisory": "sales-advisory",
-};
 
 const SEGMENTS = [
   { value: "physical-trading", label: "Physical Trading", desc: "Price discovery, cargo logistics, arbitrage" },
@@ -118,7 +112,8 @@ export function MentorConnectClient({
       return;
     }
     setSelectedMentor({ ...mentor, segmentId, segmentTitle });
-    setSegment(SEGMENT_API_MAP[segmentId] || segmentId);
+    // Existing ids keep their API mapping; custom CMS segments get a safe enum fallback.
+    setSegment(resolveQuestionSegment(segmentId));
     setSubmitted(false);
     setError("");
   }

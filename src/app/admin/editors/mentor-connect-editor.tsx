@@ -3,14 +3,17 @@
 import React from "react";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import {
   DEFAULT_MENTOR_CONNECT_CONTENT,
+  generateMentorSegmentId,
+  isBuiltInMentorSegmentId,
   type MentorConnectCategory,
   type MentorConnectContent,
   type MentorConnectSegmentCopy,
 } from "@/data/mentor-connect-content";
 import type { MentorApplyPageCopy } from "@/data/mentor-apply-content";
-import { normalizeMentorConnectPayload, mergeMentorConnectSegmentCopy } from "@/lib/content/mentor-connect-schema";
+import { normalizeMentorConnectPayload } from "@/lib/content/mentor-connect-schema";
 import { EditorField, EditorSection, TrackToggle, inputClass, textareaClass } from "./shared";
 
 function newCategory(): MentorConnectCategory {
@@ -78,13 +81,36 @@ export function MentorConnectEditor({
     patch({ ...content, howItWorks: { ...content.howItWorks, steps: next } });
   }
 
+  // `normalizeMentorConnectPayload` already returns the CMS-owned list (including
+  // admin-added rows), so edits here are saved verbatim by the mentor-connect module.
+  const segments = content.segments;
+
   function patchSegment(i: number, segment: MentorConnectSegmentCopy) {
-    const next = [...mergedSegments];
+    const next = [...segments];
     next[i] = segment;
     patch({ ...content, segments: next });
   }
 
-  const mergedSegments = mergeMentorConnectSegmentCopy(content.segments);
+  function addSegment() {
+    const id = generateMentorSegmentId(
+      "new-segment",
+      segments.map((seg) => seg.id)
+    );
+    patch({
+      ...content,
+      segments: [
+        ...segments,
+        { id, title: "New segment", blurb: "Short description shown below the segment title", track: "both" },
+      ],
+    });
+  }
+
+  function deleteSegment(i: number) {
+    const seg = segments[i];
+    if (!seg || isBuiltInMentorSegmentId(seg.id)) return;
+    if (!confirm(`Remove custom segment "${seg.title}"? Mentors assigned to it will return to their previous segment.`)) return;
+    patch({ ...content, segments: segments.filter((_, j) => j !== i) });
+  }
 
   function deleteCategory(i: number) {
     if (!confirm("Delete this category?")) return;
@@ -191,33 +217,70 @@ export function MentorConnectEditor({
 
       <EditorSection
         title="Segment titles & captions"
-        description="Heading and blurb for each mentor segment on the browse grid"
+        description="Add segments, edit headings and captions, and set track visibility on the browse grid"
         defaultOpen
       >
+        <p className="text-xs text-muted-fg bg-secondary/50 rounded-lg px-3 py-2 mb-3">
+          Built-in segments cannot be removed. Assign mentors to a segment from the{" "}
+          <strong>Mentors</strong> tab — a segment appears on Mentor Connect once it has a
+          published mentor.
+        </p>
+        <div className="flex items-center justify-between mb-3">
+          <p className="text-xs text-muted-fg">{segments.length} segments</p>
+          <Button variant="outline" size="sm" onClick={addSegment}>
+            <Plus className="w-3.5 h-3.5" /> Add segment
+          </Button>
+        </div>
         <div className="space-y-3">
-          {mergedSegments.map((seg, i) => (
-            <div key={seg.id} className="border border-border rounded-lg p-4 space-y-3">
-              <p className="text-xs font-semibold text-muted-fg uppercase tracking-wider">
-                Segment {seg.id}
-              </p>
-              <EditorField label="Title">
-                <input
-                  className={inputClass}
-                  value={seg.title}
-                  onChange={(e) => patchSegment(i, { ...seg, title: e.target.value })}
-                  placeholder="e.g. Physical & Paper Trading Markets"
-                />
-              </EditorField>
-              <EditorField label="Caption / blurb">
-                <textarea
-                  className={textareaClass}
-                  value={seg.blurb}
-                  onChange={(e) => patchSegment(i, { ...seg, blurb: e.target.value })}
-                  placeholder="Short description shown below the segment title"
-                />
-              </EditorField>
-            </div>
-          ))}
+          {segments.map((seg, i) => {
+            const builtIn = isBuiltInMentorSegmentId(seg.id);
+            return (
+              <div key={seg.id} className="border border-border rounded-lg p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-muted-fg uppercase tracking-wider">
+                    Segment {seg.id}
+                  </p>
+                  {builtIn ? (
+                    <Badge variant="outline" size="sm">Built-in</Badge>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => deleteSegment(i)}
+                      className="text-red-400 hover:text-red-600 p-1"
+                      aria-label={`Remove custom segment ${seg.title}`}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+                <EditorField label="Title">
+                  <input
+                    className={inputClass}
+                    value={seg.title}
+                    onChange={(e) => patchSegment(i, { ...seg, title: e.target.value })}
+                    placeholder="e.g. Physical & Paper Trading Markets"
+                  />
+                </EditorField>
+                <EditorField label="Caption / blurb">
+                  <textarea
+                    className={textareaClass}
+                    value={seg.blurb}
+                    onChange={(e) => patchSegment(i, { ...seg, blurb: e.target.value })}
+                    placeholder="Short description shown below the segment title"
+                  />
+                </EditorField>
+                <EditorField
+                  label="Track visibility"
+                  hint="Sales segments are hidden on Career; Career segments are hidden on Sales."
+                >
+                  <TrackToggle
+                    value={seg.track ?? "both"}
+                    onChange={(track) => patchSegment(i, { ...seg, track })}
+                  />
+                </EditorField>
+              </div>
+            );
+          })}
         </div>
       </EditorSection>
 

@@ -34,6 +34,7 @@ import {
 } from "@/lib/mentor-reward-ladder";
 import { getMentorAnsweredCountsByEmail } from "@/lib/mentor-reward-counts";
 import { normalizeMentorConnectPayload } from "@/lib/content/mentor-connect-schema";
+import { mentorConnectCustomSegments } from "@/data/mentor-connect-content";
 
 export async function GET() {
   const admin = await requireSoleAdmin();
@@ -203,7 +204,7 @@ const patchSchema = z.object({
   track: z.enum(["career", "sales", "both"]).optional(),
   /** Approve (or re-open) a pending self-submitted application. */
   status: z.enum(["pending", "active"]).optional(),
-  /** Reassign a new application (or move it out of "Unassigned") to a real segment. */
+  /** Reassign any profile (new application or seeded mentor) to a real segment. */
   segmentId: z.string().min(1).max(60).optional(),
   /** New anonymous mentor id — app-created (`isNew`) profiles only. `id` stays the lookup key. */
   newId: z.string().min(3).max(40).optional(),
@@ -284,9 +285,20 @@ export async function PATCH(req: NextRequest) {
       );
     }
     const { id, segmentId, direction } = reorderParsed.data;
-    const existingPayload = await getContentModulePayload<Partial<MentorOverridesPayload>>("mentors");
+    const [existingPayload, mentorConnectCms] = await Promise.all([
+      getContentModulePayload<Partial<MentorOverridesPayload>>("mentors"),
+      getContentModulePayload("mentor-connect"),
+    ]);
     const overrides = existingPayload?.overrides ?? [];
-    const resolved = resolveMentorSegments(MENTOR_SEGMENTS, overrides, existingPayload?.order);
+    const customSegments = mentorConnectCustomSegments(
+      normalizeMentorConnectPayload(mentorConnectCms ?? {}).segments
+    );
+    const resolved = resolveMentorSegments(
+      MENTOR_SEGMENTS,
+      overrides,
+      existingPayload?.order,
+      customSegments
+    );
     const segment = resolved.find((seg) => seg.id === segmentId);
     if (!segment) {
       return NextResponse.json({ error: "Segment not found" }, { status: 404 });

@@ -74,7 +74,13 @@ export interface MentorOverride {
   updatedAt?: string;
   /** True for brand-new entries not present in the static mentors.json (self-submitted applications or admin-added mentors). */
   isNew?: boolean;
-  /** Segment this new entry belongs to (a real `MentorSegment.id`, or `UNASSIGNED_SEGMENT_ID`). Only meaningful when `isNew` is true — overrides of static profiles always keep their static segment. */
+  /**
+   * Target segment for this profile (a real `MentorSegment.id`, or
+   * `UNASSIGNED_SEGMENT_ID` for new applications). Honoured for every non-deleted
+   * override: a static profile can be moved out of its seeded segment. Unknown ids
+   * are ignored by the resolver so a mentor is never lost when a custom segment is
+   * removed from the CMS.
+   */
   segmentId?: string;
   /** Review status. Defaults to `"pending"` for new self-submitted applications, `"active"` otherwise. */
   status?: MentorStatus;
@@ -153,12 +159,42 @@ export interface MentorSegment {
   num: string;
   title: string;
   blurb: string;
+  /** Track visibility for the whole segment (custom segments default to "both"). */
+  track?: MentorTrack;
   mentors: MentorProfile[];
 }
 
 export type PublishedMentorSegment = Omit<MentorSegment, "mentors"> & {
   mentors: PublicMentorProfile[];
 };
+
+/** Copy overlay accepted by the public segment builder (the CMS segment copy shape). */
+export type MentorSegmentCopyOverlay = Pick<MentorSegment, "title" | "blurb" | "track">;
+
+/**
+ * Convert one resolved (admin) segment into the exact public-safe shape.
+ *
+ * Pending applications and every admin-only field (name/email/company/linkedIn/
+ * location/role/commodityDesk/status/isNew) are dropped here — never filter them at
+ * the render layer. `copy` overlays CMS-owned title/blurb/track; legacy rows without
+ * a track resolve to "both".
+ */
+export function toPublishedMentorSegment(
+  segment: MentorSegment,
+  copy?: Partial<MentorSegmentCopyOverlay>,
+  recognitionLabelFor?: (mentor: MentorProfile) => string | null
+): PublishedMentorSegment {
+  return {
+    id: segment.id,
+    num: segment.num,
+    title: copy?.title ?? segment.title,
+    blurb: copy?.blurb ?? segment.blurb,
+    track: copy?.track ?? segment.track ?? "both",
+    mentors: segment.mentors
+      .filter((mentor) => (mentor.status ?? "active") === "active")
+      .map((mentor) => toPublicMentorProfile(mentor, recognitionLabelFor?.(mentor))),
+  };
+}
 
 export const MENTOR_SEGMENTS: MentorSegment[] = mentorsJson as MentorSegment[];
 export const MENTOR_COUNT = MENTOR_SEGMENTS.reduce((n, s) => n + s.mentors.length, 0);
