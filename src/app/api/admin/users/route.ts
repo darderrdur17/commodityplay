@@ -35,6 +35,8 @@ export async function GET() {
         stripeCustomerId: true,
         stripeSubscriptionId: true,
         jobWaitlist: true,
+        marketingConsent: true,
+        marketingConsentAt: true,
         createdAt: true,
         updatedAt: true,
         _count: {

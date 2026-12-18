@@ -325,7 +325,7 @@ export interface LandingContent {
      * They used to be `ctaPrimary` + a hardcoded "Contact Us", which meant the
      * closing band could not be reworded without also rewording the hero above it.
      * Split out at the owner's request (11 Oct 2026) so both are editable from
-     * Content → Landing → "Career Track — Hero".
+     * Content → Landing → "Learner Track — Hero".
      */
     finalCtaPrimary: string;
     finalCtaSecondary: string;
@@ -422,7 +422,7 @@ export interface LandingContent {
     title: string;
     subtitle: string;
     tiers: LandingTier[];
-    /** Feature Comparison table shown on the Career Track landing page (Starter vs Pro vs Elite). */
+    /** Feature Comparison table shown on the Learner Track landing page (Starter vs Pro vs Elite). */
     comparison: FeatureComparisonTable;
   };
   careerMembersStrip: MembersStripContent;

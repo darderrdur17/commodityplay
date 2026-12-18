@@ -71,6 +71,12 @@ interface WaitlistEntry {
   name: string | null;
   track: string;
   createdAt: string;
+  /**
+   * The waitlist API resolves this at read time: an explicit relation wins,
+   * otherwise a case-insensitive email match supplies the member and tier.
+   * Everything below (search, Has account filter, Member account cell) reads
+   * this resolved value, so an email-matched member shows their tier.
+   */
   user?: { name: string | null; tier: string } | null;
 }
 
@@ -719,6 +725,7 @@ export function AdminClient({
                     <th className="px-4 py-3 font-semibold text-muted-fg">Persona</th>
                     <th className="px-4 py-3 font-semibold text-muted-fg">Track</th>
                     <th className="px-4 py-3 font-semibold text-muted-fg">Country</th>
+                    <th className="px-4 py-3 font-semibold text-muted-fg">Consent</th>
                     <th className="px-4 py-3 font-semibold text-muted-fg">Mentor / Resume</th>
                     <th className="px-4 py-3 font-semibold text-muted-fg">Joined</th>
                     <th className="px-4 py-3 font-semibold text-muted-fg" />
@@ -727,7 +734,7 @@ export function AdminClient({
                 <tbody>
                   {filteredUsers.length === 0 ? (
                     <tr>
-                      <td colSpan={9} className="px-4 py-8 text-center text-muted-fg">
+                      <td colSpan={10} className="px-4 py-8 text-center text-muted-fg">
                         No customers match your filters.
                       </td>
                     </tr>
@@ -761,6 +768,13 @@ export function AdminClient({
                       </td>
                       <td className="px-4 py-3 text-xs">{u.track}</td>
                       <td className="px-4 py-3 text-xs">{u.country || "-"}</td>
+                      <td className="px-4 py-3 text-xs">
+                        {u.marketingConsent ? (
+                          <Badge variant="success" size="sm">Opted in</Badge>
+                        ) : (
+                          <Badge variant="secondary" size="sm">Opted out</Badge>
+                        )}
+                      </td>
                       <td className="px-4 py-3 text-xs text-muted-fg">
                         {formatAdminMentorCreditsCell(u)} / R:{u.resumeCredits}
                       </td>

@@ -41,6 +41,13 @@ export interface SiteFooterContent {
   legal: FooterLegalPages;
   /** Inboxes that receive newsletter, Contact Us, mentor apply, and member signup alerts. */
   operatorNotifyEmails: string[];
+  /**
+   * Set when an owner saves the footer. At that point their labels/hrefs/actions
+   * are authoritative and the legacy read-time repairs must stop rewriting them
+   * (e.g. an edited Be a Mentor href, or a mentor row they deliberately removed).
+   * Legacy payloads without the flag keep every repair unchanged.
+   */
+  repairsDisabled?: boolean;
 }
 
 export const DEFAULT_SITE_FOOTER: SiteFooterContent = {
@@ -55,8 +62,9 @@ export const DEFAULT_SITE_FOOTER: SiteFooterContent = {
   },
   columns: {
     contents: [
-      { label: "Career Track", href: "/?track=career" },
+      { label: "Learner Track", href: "/?track=career" },
       { label: "Sales Track", href: "/?track=sales" },
+      { label: "Glossary", href: "/glossary" },
     ],
     community: [
       { label: "Mentor Connect", href: "/mentor-connect" },

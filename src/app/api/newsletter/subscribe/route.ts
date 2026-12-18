@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { z } from "zod";
 import { normalizeEmail } from "@/lib/admin-access";
 import { notifyOperatorLead } from "@/lib/email";
+import { syncConsentForEmail } from "@/lib/marketing-consent";
 import {
   RATE_LIMITS,
   checkRateLimit,
@@ -50,6 +51,15 @@ export async function POST(req: NextRequest) {
       subscribed: true,
     },
   });
+
+  // Newsletter signup is an opt-in. If this address already has an account,
+  // keep the account's marketing consent in step with the subscriber row.
+  // Anonymous visitors stay subscriber-only — no User row is created here.
+  const existingUser = await prisma.user.findUnique({
+    where: { email },
+    select: { id: true },
+  });
+  if (existingUser) await syncConsentForEmail(email, true, existingUser.id);
 
   void notifyOperatorLead({
     kind: "operator_newsletter",

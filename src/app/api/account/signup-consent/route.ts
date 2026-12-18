@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { syncConsentForEmail } from "@/lib/marketing-consent";
 
 const schema = z.object({
   termsAccepted: z.literal(true),
@@ -49,7 +50,7 @@ export async function POST(req: NextRequest) {
   try {
     const current = await prisma.user.findUnique({
       where: { id: session.user.id },
-      select: { termsAcceptedAt: true },
+      select: { termsAcceptedAt: true, email: true },
     });
     if (!current) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -62,11 +63,12 @@ export async function POST(req: NextRequest) {
       data: {
         // Write-once: keep the original acceptance date if one already exists.
         ...(current.termsAcceptedAt ? {} : { termsAcceptedAt: now }),
-        marketingConsent,
-        marketingConsentAt: now,
       },
       select: { id: true },
     });
+    // Marketing consent is a separate decision with its own timestamp and its
+    // own subscriber row — one helper keeps both stores in agreement.
+    await syncConsentForEmail(current.email, marketingConsent, session.user.id);
 
     return NextResponse.json({
       ok: true,

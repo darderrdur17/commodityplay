@@ -55,7 +55,12 @@ export function CaseStudiesPreview({
               <h3 className="font-serif text-lg font-bold text-gray-900 mb-3 leading-snug">
                 {card.title}
               </h3>
-              <p className="text-sm text-muted-fg italic leading-relaxed mb-3">{card.catchLine}</p>
+              <details className="mb-3 text-sm text-muted-fg">
+                <summary className="cursor-pointer font-medium italic leading-relaxed focus-visible:outline-2 focus-visible:outline-offset-2">
+                  Insight
+                </summary>
+                <p className="mt-2 italic leading-relaxed">{card.catchLine}</p>
+              </details>
               {!comingSoon ? (
                 <p className="text-sm text-gray-600 leading-relaxed line-clamp-3 flex-1">{card.excerpt}</p>
               ) : (

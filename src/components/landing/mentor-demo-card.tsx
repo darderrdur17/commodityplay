@@ -65,6 +65,8 @@ export function MentorDemoCard({
   const [sentQuestion, setSentQuestion] = useState("");
   const [sentConsent, setSentConsent] = useState(false);
   const [typing, setTyping] = useState(false);
+  /** Preview of the CMS sample Q&A while an inert "Ask a question" is hovered/focused. */
+  const [sampleOpen, setSampleOpen] = useState(false);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const askRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -87,6 +89,9 @@ export function MentorDemoCard({
   }, [view]);
 
   function openForm(index: number) {
+    // `aria-disabled` keeps the button hoverable/focusable, so the click
+    // handler itself must refuse to open the form when inert.
+    if (askDisabled) return;
     setMentorIndex(index);
     setView("form");
     window.setTimeout(() => textareaRef.current?.focus({ preventScroll: true }), 0);
@@ -207,22 +212,44 @@ export function MentorDemoCard({
                     {m.bio}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  ref={(el) => {
-                    askRefs.current[index] = el;
-                  }}
-                  onClick={() => openForm(index)}
-                  disabled={askDisabled}
-                  aria-disabled={askDisabled}
-                  className={cn(
-                    "col-start-2 justify-self-start sm:col-start-auto sm:justify-self-auto text-[12.5px] font-semibold rounded-lg px-3.5 py-2.5 border bg-white whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2",
-                    askDisabled && "opacity-55 cursor-not-allowed"
+                <div className="col-start-2 justify-self-start sm:col-start-auto sm:justify-self-auto">
+                  <button
+                    type="button"
+                    ref={(el) => {
+                      askRefs.current[index] = el;
+                    }}
+                    onClick={() => openForm(index)}
+                    aria-disabled={askDisabled}
+                    aria-describedby={askDisabled && sampleOpen ? "mentor-sample-panel" : undefined}
+                    onMouseEnter={() => askDisabled && setSampleOpen(true)}
+                    onMouseLeave={() => setSampleOpen(false)}
+                    onFocus={() => askDisabled && setSampleOpen(true)}
+                    onBlur={() => setSampleOpen(false)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape") setSampleOpen(false);
+                    }}
+                    className={cn(
+                      "text-[12.5px] font-semibold rounded-lg px-3.5 py-2.5 border bg-white whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2",
+                      askDisabled && "opacity-55 cursor-not-allowed"
+                    )}
+                    style={{ color: theme.deep, borderColor: theme.line }}
+                  >
+                    Ask a question
+                  </button>
+                  {askDisabled && sampleOpen && (
+                    <div
+                      id="mentor-sample-panel"
+                      role="note"
+                      aria-live="polite"
+                      className="mt-2 max-w-xs rounded-lg border px-3 py-2.5 text-[12px] leading-[1.5]"
+                      style={{ backgroundColor: theme.soft, borderColor: theme.line, color: theme.sub }}
+                    >
+                      <p className="font-bold mb-1" style={{ color: theme.deep }}>What a question looks like</p>
+                      <p>Sample question: &ldquo;{content.sampleQuestion}&rdquo;</p>
+                      <p className="mt-1.5">Sample answer: {content.sampleAnswer}</p>
+                    </div>
                   )}
-                  style={{ color: theme.deep, borderColor: theme.line }}
-                >
-                  Ask a question
-                </button>
+                </div>
               </article>
             ))}
           </div>
@@ -419,11 +446,11 @@ export function MentorDemoCard({
             <button
               type="button"
               onClick={() => {
+                if (askDisabled) return;
                 setView("roster");
                 setText("");
                 setConsent(false);
               }}
-              disabled={askDisabled}
               aria-disabled={askDisabled}
               className={cn(
                 "text-[14px] font-semibold rounded-[10px] px-4 py-3 border bg-white focus-visible:outline-2 focus-visible:outline-offset-2",

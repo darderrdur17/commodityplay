@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { syncConsentForEmail } from "@/lib/marketing-consent";
 
 const schema = z.object({
   marketingConsent: z.boolean(),
@@ -27,7 +28,7 @@ export async function POST(req: NextRequest) {
 
   const user = await prisma.user.findUnique({
     where: { id: session.user.id },
-    select: { id: true },
+    select: { id: true, email: true },
   });
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -42,14 +43,7 @@ export async function POST(req: NextRequest) {
   const { marketingConsent } = parsed.data;
 
   try {
-    await prisma.user.update({
-      where: { id: user.id },
-      data: {
-        marketingConsent,
-        marketingConsentAt: new Date(),
-      },
-      select: { id: true },
-    });
+    await syncConsentForEmail(user.email, marketingConsent, user.id);
     return NextResponse.json({ marketingConsent });
   } catch (err) {
     console.error("[account/marketing-consent]", err);

@@ -213,6 +213,22 @@ import {
   REQUIRED_PRICE_VARS,
   paymentsReadiness,
 } from "../src/lib/payments";
+import { prepareSiteFooterForSave } from "../src/lib/content/footer-schema";
+import {
+  defaultCareerEdgeNote,
+  resolveWeeklyEdgeNote,
+  toMarketNoteStripProps,
+} from "../src/lib/content/edge-notes";
+import { CAREER_MARKET_NOTE } from "../src/data/market-notes";
+import {
+  CAREER_SAMPLE_EMAIL_COPY,
+  CAREER_SAMPLE_EMAIL_SUBJECT,
+  buildCareerSampleEmail,
+  careerSampleFromAddress,
+} from "../src/lib/email";
+import { resolveWaitlistEntries } from "../src/lib/waitlist-match";
+import { syncConsentForEmail } from "../src/lib/marketing-consent";
+import { prisma } from "../src/lib/prisma";
 
 let failed = 0;
 function ok(name: string, pass: boolean, detail?: string) {
@@ -508,8 +524,8 @@ ok("PLAYBOOK_TOTAL_CHAPTERS is 9", PLAYBOOK_TOTAL_CHAPTERS === 9);
     Boolean(careerNavCard?.description.includes("PDF deliverable"))
   );
   ok(
-    "Footer Career Track links to career landing (not roadmap)",
-    DEFAULT_SITE_FOOTER.columns.contents.find((l) => l.label === "Career Track")?.href ===
+    "Footer Learner Track links to career landing (not roadmap)",
+    DEFAULT_SITE_FOOTER.columns.contents.find((l) => l.label === "Learner Track")?.href ===
       "/?track=career"
   );
   {
@@ -5308,6 +5324,436 @@ function verifyBrandAssets() {
   );
 }
 
+/**
+ * Frances' 18 Dec batch: footer ownership, Learner copy, career topics,
+ * sample email, disclosure/hover, account copy, waitlist matching and consent.
+ */
+async function verifyFrancesFeedbackBatch() {
+  const read = (relativePath: string) =>
+    fs.readFileSync(path.join(process.cwd(), relativePath), "utf8");
+
+  // ── Footer: legacy repairs, owner authority, idempotence, editable labels ──
+  const legacyPayload: Parameters<typeof mergeSiteFooterContent>[0] = {
+    blurb: DEFAULT_SITE_FOOTER.blurb,
+    newsletter: DEFAULT_SITE_FOOTER.newsletter,
+    columns: {
+      contents: [{ label: "Career Track", href: "/?track=career" }],
+      community: DEFAULT_SITE_FOOTER.columns.community,
+      access: [
+        { label: "Be a Member", href: "/?track=career#pricing", action: "mailto" },
+        { label: "Be a Mentor", href: "#contact", action: "contact" },
+      ],
+    },
+  };
+  const legacyMerged = mergeSiteFooterContent(legacyPayload);
+  ok(
+    "Footer: legacy repairs still fire (member href/action, mentor restored)",
+    legacyMerged.columns.access.find((l) => /^be a member$/i.test(l.label))?.href === "/pricing" &&
+      legacyMerged.columns.access.find((l) => /^be a member$/i.test(l.label))?.action === "link" &&
+      legacyMerged.columns.access.filter((l) => /^be a mentor$/i.test(l.label)).length === 1 &&
+      legacyMerged.columns.access.find((l) => /^be a mentor$/i.test(l.label))?.href === "/mentor-apply"
+  );
+  const savedFooter = prepareSiteFooterForSave(legacyPayload);
+  ok(
+    "Footer: saving stamps repairsDisabled:true on the validated payload",
+    savedFooter.success &&
+      savedFooter.data.repairsDisabled === true &&
+      savedFooter.data.columns.access.find((l) => /^be a mentor$/i.test(l.label))?.href === "/mentor-apply"
+  );
+
+  const removedMentor = mergeSiteFooterContent({
+    repairsDisabled: true,
+    columns: {
+      ...DEFAULT_SITE_FOOTER.columns,
+      access: [
+        { label: "Be a Member", href: "/pricing" },
+        { label: "Be a Partner", href: "#contact", action: "contact" },
+      ],
+    },
+  });
+  ok(
+    "Footer: repairsDisabled preserves a deliberately removed mentor row and a custom label",
+    !removedMentor.columns.access.some((l) => /^be a mentor$/i.test(l.label)) &&
+      removedMentor.columns.access.some((l) => l.label === "Be a Partner")
+  );
+  const customMentorHref = mergeSiteFooterContent({
+    repairsDisabled: true,
+    columns: {
+      ...DEFAULT_SITE_FOOTER.columns,
+      access: [{ label: "Be a Mentor", href: "/my-mentor-page", action: "contact" }],
+    },
+  }).columns.access[0];
+  ok(
+    "Footer: repairsDisabled keeps an edited Be a Mentor href and action",
+    customMentorHref?.href === "/my-mentor-page" && customMentorHref.action === "contact"
+  );
+  ok(
+    "Footer: merge(merge(x)) === merge(x) for legacy and saved payloads",
+    JSON.stringify(mergeSiteFooterContent(mergeSiteFooterContent(legacyPayload))) ===
+      JSON.stringify(legacyMerged) &&
+      JSON.stringify(mergeSiteFooterContent(removedMentor)) === JSON.stringify(removedMentor)
+  );
+  const defaults = DEFAULT_SITE_FOOTER.columns.contents.map((l) => l.label).join("|");
+  ok(
+    "Footer: CONTENTS defaults are Learner Track / Sales Track / Glossary",
+    defaults === "Learner Track|Sales Track|Glossary"
+  );
+  const customContents = mergeSiteFooterContent({
+    columns: {
+      ...DEFAULT_SITE_FOOTER.columns,
+      contents: [{ label: "My Learner Label", href: "/custom" }],
+    },
+  });
+  ok(
+    "Footer: CONTENTS labels are editable, not forced back to the default",
+    customContents.columns.contents[0]?.label === "My Learner Label" &&
+      customContents.columns.contents[0]?.href === "/custom"
+  );
+  // The LIVE site-footer row predates the copy change: CMS beats repo defaults,
+  // so the rename must happen on the read path (and therefore on deploy sync).
+  // It is a global copy request, not a link repair: it applies even to saved
+  // payloads with repairsDisabled, preserving href and action exactly.
+  const staleCareerLink = {
+    label: "Career Track",
+    href: "/?track=career",
+    action: "contact" as const,
+  };
+  const staleCmsContents = mergeSiteFooterContent({
+    columns: {
+      ...DEFAULT_SITE_FOOTER.columns,
+      contents: [
+        staleCareerLink,
+        { label: "Sales Track", href: "/?track=sales" },
+        { label: "My custom label", href: "/custom" },
+      ],
+    },
+  });
+  const renamedLegacy = staleCmsContents.columns.contents[0];
+  ok(
+    "Footer: legacy CMS career-track label becomes Learner Track with href/action intact",
+    renamedLegacy?.label === "Learner Track" &&
+      renamedLegacy.href === "/?track=career" &&
+      renamedLegacy.action === "contact"
+  );
+  const savedOldLabel = mergeSiteFooterContent({
+    repairsDisabled: true,
+    columns: {
+      ...DEFAULT_SITE_FOOTER.columns,
+      contents: [staleCareerLink],
+    },
+  }).columns.contents[0];
+  ok(
+    "Footer: repairsDisabled payload also renames the label, keeping href/action intact",
+    savedOldLabel?.label === "Learner Track" &&
+      savedOldLabel.href === "/?track=career" &&
+      savedOldLabel.action === "contact"
+  );
+  // Key order is not meaningful here (the merge re-spreads the payload), so
+  // compare a stable, sorted-key serialisation.
+  const stableJson = (value: unknown): string => {
+    if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+    if (value && typeof value === "object") {
+      const record = value as Record<string, unknown>;
+      return `{${Object.keys(record)
+        .sort()
+        .map((key) => `${JSON.stringify(key)}:${stableJson(record[key])}`)
+        .join(",")}}`;
+    }
+    return JSON.stringify(value);
+  };
+  const flaggedPayload = { repairsDisabled: true, ...staleCmsContents };
+  ok(
+    "Footer: label rename is idempotent on both payload kinds and leaves custom labels alone",
+    stableJson(mergeSiteFooterContent(staleCmsContents)) === stableJson(staleCmsContents) &&
+      stableJson(mergeSiteFooterContent(flaggedPayload)) === stableJson(flaggedPayload) &&
+      staleCmsContents.columns.contents[2]?.label === "My custom label"
+  );
+  ok(
+    "Footer: deploy sync uses the same repair-bearing footer merge",
+    read("src/lib/content/repository.ts").includes(
+      "return mergeSiteFooterContent(existing as Partial<SiteFooterContent>);"
+    )
+  );
+
+  // ── Copy: no user-facing "Career Track", identifiers untouched ───────────
+  const ALLOWED_COPY_IDENTIFIERS = [
+    "CAREER_MARKET_NOTE",
+    "careerEdgeNote",
+    "CAREER",
+    "?track=career",
+  ];
+  const copyOffenders: string[] = [];
+  const walkSrc = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walkSrc(full);
+      } else if (/\.(ts|tsx|js|jsx|css)$/.test(entry.name)) {
+        const stripped = ALLOWED_COPY_IDENTIFIERS.reduce(
+          (text, id) => text.split(id).join(""),
+          fs.readFileSync(full, "utf8")
+        );
+        if (stripped.includes("Career Track")) copyOffenders.push(path.relative(process.cwd(), full));
+      }
+    }
+  };
+  walkSrc(path.join(process.cwd(), "src"));
+  ok(
+    "Copy: no user-facing Career Track remains in src (identifiers allowlisted)",
+    copyOffenders.length === 0,
+    copyOffenders.join(" | ") || "0 offenders"
+  );
+
+  // ── Career Recent Topics: defaults, CMS precedence, editor, scroller ─────
+  const careerNote = defaultCareerEdgeNote();
+  ok(
+    "Topics: career default heading and topics match CAREER_MARKET_NOTE",
+    careerNote.topicsHeading === "Recent Topics" &&
+      JSON.stringify(careerNote.topics) === JSON.stringify(CAREER_MARKET_NOTE.topics)
+  );
+  ok(
+    "Topics: career CTA sentinel is the exact sample-email label and href",
+    careerNote.ctaLabel === "Get an email sample" && careerNote.ctaLink === "#email-sample"
+  );
+  const cmsTopics = [{ tag: "Custom", title: "Owner-written topic" }];
+  const cmsResolved = resolveWeeklyEdgeNote({ ...careerNote, topics: cmsTopics }, careerNote).topics ?? [];
+  const fallbackResolved = resolveWeeklyEdgeNote({ ...careerNote, topics: [] }, careerNote).topics ?? [];
+  ok(
+    "Topics: CMS topics win, empty CMS topics fall back to the career seed",
+    cmsResolved[0]?.title === "Owner-written topic" &&
+      fallbackResolved.length === (careerNote.topics ?? []).length
+  );
+  const careerProps = toMarketNoteStripProps(careerNote, CAREER_MARKET_NOTE.topics, {
+    ctaOnClick: () => undefined,
+  });
+  ok(
+    "Topics: toMarketNoteStripProps carries cta onClick without dropping the href",
+    typeof careerProps.cta?.onClick === "function" && careerProps.cta?.href === "#email-sample"
+  );
+  const careerEditorSrc = read("src/app/admin/editors/landing-editor.tsx");
+  ok(
+    "Topics: career editor resolves the note and enables the shared topics editor",
+    /resolveWeeklyEdgeNote\(\s*rawPayload\.careerEdgeNote/.test(careerEditorSrc) &&
+      careerEditorSrc.includes("defaultCareerEdgeNote") &&
+      /defaultNote=\{defaultCareerEdgeNote\}\s*showTopics/.test(careerEditorSrc)
+  );
+  const stripSrc = read("src/components/landing/market-note-strip.tsx");
+  ok(
+    "Topics: only the list scrolls, with an accessible region and keyboard focus",
+    stripSrc.includes("max-h-[360px]") &&
+      stripSrc.includes("overflow-y-auto") &&
+      stripSrc.includes('role="region"') &&
+      stripSrc.includes("aria-label={cardHeading}") &&
+      stripSrc.includes("tabIndex={0}") &&
+      stripSrc.indexOf("cardHeading") < stripSrc.indexOf("max-h-[360px]")
+  );
+
+  // ── Sample email: copy, sender, validation, dialog wiring ────────────────
+  const sample = buildCareerSampleEmail();
+  ok(
+    "Email sample: body contains the career note title and seeded topic copy",
+    sample.subject === CAREER_SAMPLE_EMAIL_SUBJECT &&
+      sample.text.includes(CAREER_MARKET_NOTE.title) &&
+      sample.text.includes(CAREER_MARKET_NOTE.topics[0]!.title) &&
+      sample.html.includes(CAREER_SAMPLE_EMAIL_COPY.intro)
+  );
+  ok(
+    "Email sample: HTML interpolations are escaped and sender is the hello inbox",
+    read("src/lib/email.ts").includes("escapeHtml(topic.title)") &&
+      (process.env.RESEND_FROM_EMAIL
+        ? careerSampleFromAddress() === process.env.RESEND_FROM_EMAIL
+        : careerSampleFromAddress().includes("hello@commodityplay.ai"))
+  );
+  const sampleRouteSrc = read("src/app/api/career/email-sample/route.ts");
+  ok(
+    "Email sample: API validates email, caps 5/hour by ip+email and never writes a subscriber",
+    sampleRouteSrc.includes(".max(254") &&
+      sampleRouteSrc.includes("RATE_LIMITS.careerEmailSample") &&
+      sampleRouteSrc.includes('rateLimitKey("career-sample", getClientIp(req), email)') &&
+      !sampleRouteSrc.includes("emailSubscriber") &&
+      !sampleRouteSrc.includes("tier:")
+  );
+  const sampleDialogSrc = read("src/components/landing/email-sample-dialog.tsx");
+  ok(
+    "Email sample: dialog is accessible, focuses itself and POSTs to the API",
+    sampleDialogSrc.includes('role="dialog"') &&
+      sampleDialogSrc.includes('aria-modal="true"') &&
+      sampleDialogSrc.includes("aria-labelledby=\"email-sample-title\"") &&
+      sampleDialogSrc.includes("useEscapeToClose(open, handleClose)") &&
+      sampleDialogSrc.includes('"/api/career/email-sample"') &&
+      sampleDialogSrc.includes("session?.user?.email")
+  );
+  ok(
+    "Email sample: landing CTA opens the dialog only on the #email-sample sentinel",
+    read("src/components/landing/landing-page-client.tsx").includes(
+      'edgeNotes.career.ctaLink?.trim() === "#email-sample"'
+    ) &&
+      read("src/components/landing/landing-page-client.tsx").includes("ctaOnClick") &&
+      read("src/components/landing/landing-page-client.tsx").includes("<EmailSampleDialog")
+  );
+
+  // ── Disclosure, mentor hover, account copy ───────────────────────────────
+  const casePreviewSrc = read("src/components/landing/case-studies-preview.tsx");
+  ok(
+    "Disclosure: catchLine is inside a native collapsed Insight details/summary",
+    casePreviewSrc.includes("<details") &&
+      casePreviewSrc.includes("<summary") &&
+      casePreviewSrc.includes("Insight") &&
+      casePreviewSrc.includes("{card.catchLine}") &&
+      !casePreviewSrc.includes('text-muted-fg italic leading-relaxed mb-3')
+  );
+  const mentorCardSrc = read("src/components/landing/mentor-demo-card.tsx");
+  ok(
+    "Mentor: inert button stays hoverable/focusable and Escape hides the sample panel",
+    mentorCardSrc.includes("aria-disabled={askDisabled}") &&
+      !/\sdisabled=\{askDisabled\}/.test(mentorCardSrc) &&
+      mentorCardSrc.includes("content.sampleQuestion") &&
+      mentorCardSrc.includes("content.sampleAnswer") &&
+      mentorCardSrc.includes('event.key === "Escape"') &&
+      mentorCardSrc.includes("onFocus") &&
+      mentorCardSrc.includes("onMouseEnter")
+  );
+  const accountSrc = read("src/app/account/page.tsx");
+  ok(
+    "Account: exact Professional Learner / quiz / credits copy with one quiz link",
+    accountSrc.includes('"Professional Learner"') &&
+      accountSrc.includes('"Not Set - Take the persona quiz"') &&
+      accountSrc.includes('"/resume-templates#quiz"') &&
+      accountSrc.includes('"For Elite access only"') &&
+      !accountSrc.includes("Build a Career") &&
+      !accountSrc.includes("Elite only")
+  );
+  ok(
+    "Account: billing Status row keeps its label and uses membership wording",
+    read("src/components/account/account-billing-section.tsx").includes('>Status<') &&
+      read("src/components/account/account-billing-section.tsx").includes('"Free Membership"') &&
+      read("src/components/account/account-billing-section.tsx").includes('"Paid Membership"')
+  );
+  const settingsSrc = read("src/components/account/member-account-settings.tsx");
+  ok(
+    "Account: marketing checkbox posts consent with accessible label and states",
+    settingsSrc.includes("Email Digest and occasional product updates") &&
+      settingsSrc.includes('"/api/account/marketing-consent"') &&
+      settingsSrc.includes('htmlFor="marketing-consent"') &&
+      settingsSrc.includes('role="status"') &&
+      settingsSrc.includes("initialMarketingConsent")
+  );
+
+  // ── Waitlist matching: pure resolver + read-only route ──────────────────
+  const waitlistRows = [
+    {
+      id: "w1",
+      email: "Mixed.Case@Example.com",
+      name: null,
+      track: "CAREER",
+      createdAt: "2026-12-01T00:00:00.000Z",
+      userId: null,
+    },
+    {
+      id: "w2",
+      email: "linked@example.com",
+      name: null,
+      track: "SALES",
+      createdAt: "2026-12-02T00:00:00.000Z",
+      userId: "u2",
+      user: { name: "Linked Member", tier: "ELITE" },
+    },
+  ];
+  const waitlistUsers = [{ email: "mixed.case@example.com", name: "Matched Member", tier: "PRO" }];
+  const resolvedWaitlist = resolveWaitlistEntries(waitlistRows, waitlistUsers);
+  ok(
+    "Waitlist: mixed-case email with null userId resolves to the matched member tier",
+    resolvedWaitlist[0]?.userId === null &&
+      resolvedWaitlist[0]?.user?.tier === "PRO" &&
+      resolvedWaitlist[0]?.user?.name === "Matched Member" &&
+      resolvedWaitlist[1]?.user?.tier === "ELITE"
+  );
+  const waitlistRouteSrc = read("src/app/api/admin/waitlist/route.ts");
+  ok(
+    "Waitlist: one email-in lookup, no writes or backfill in the route",
+    waitlistRouteSrc.includes("where: { email: { in: emails } }") &&
+      waitlistRouteSrc.includes("resolveWaitlistEntries(entries, matched)") &&
+      !/prisma\.(jobWaitlistEntry|user)\.(create|update|upsert|delete)/.test(waitlistRouteSrc)
+  );
+  const adminClientSrc = read("src/app/admin/admin-client.tsx");
+  ok(
+    "Waitlist: admin filters and member cell use the resolved user; Customers show consent",
+    adminClientSrc.includes("matchesAdminSearch(q, w.email, w.name, w.track, w.user?.name, w.user?.tier)") &&
+      adminClientSrc.includes("w.user?.tier") &&
+      adminClientSrc.includes("Opted in") &&
+      adminClientSrc.includes("Opted out") &&
+      adminClientSrc.includes("u.marketingConsent") &&
+      read("src/app/api/admin/users/route.ts").includes("marketingConsentAt: true")
+  );
+
+  // ── Consent sync: both stores, both branches, all four call sites ────────
+  for (const route of [
+    "src/app/api/account/marketing-consent/route.ts",
+    "src/app/api/account/signup-consent/route.ts",
+    "src/app/api/auth/register/route.ts",
+    "src/app/api/newsletter/subscribe/route.ts",
+  ]) {
+    ok(`Consent: ${route} calls syncConsentForEmail`, read(route).includes("syncConsentForEmail"));
+  }
+  const newsletterSrc = read("src/app/api/newsletter/subscribe/route.ts");
+  ok(
+    "Consent: newsletter only syncs for an address that already has a User",
+    newsletterSrc.includes("prisma.user.findUnique") &&
+      newsletterSrc.includes("if (existingUser) await syncConsentForEmail(email, true")
+  );
+  const consentEmail = `consent-test-${Date.now().toString(36)}@example.com`;
+  try {
+    const testUser = await prisma.user.create({
+      data: { email: consentEmail, name: "Consent Harness User" },
+      select: { id: true, email: true },
+    });
+    await syncConsentForEmail(consentEmail, true);
+    const optedIn = await prisma.user.findUnique({
+      where: { id: testUser.id },
+      select: { marketingConsent: true, marketingConsentAt: true },
+    });
+    const subIn = await prisma.emailSubscriber.findUnique({
+      where: { email: consentEmail },
+      select: { subscribed: true },
+    });
+    ok(
+      "Consent: opt-in stamps User.marketingConsentAt and subscribes the same address",
+      optedIn?.marketingConsent === true && Boolean(optedIn.marketingConsentAt) && subIn?.subscribed === true
+    );
+    await syncConsentForEmail(consentEmail, false);
+    const optedOut = await prisma.user.findUnique({
+      where: { id: testUser.id },
+      select: { marketingConsent: true, marketingConsentAt: true },
+    });
+    const subOut = await prisma.emailSubscriber.findUnique({
+      where: { email: consentEmail },
+      select: { subscribed: true },
+    });
+    ok(
+      "Consent: opt-out re-stamps the timestamp and unsubscribes the same address",
+      optedOut?.marketingConsent === false &&
+        Boolean(optedOut.marketingConsentAt) &&
+        subOut?.subscribed === false
+    );
+    await syncConsentForEmail(consentEmail.toUpperCase(), true, testUser.id);
+    const newsletterLike = await prisma.user.findUnique({
+      where: { id: testUser.id },
+      select: { marketingConsent: true },
+    });
+    const newsletterSub = await prisma.emailSubscriber.findUnique({
+      where: { email: consentEmail },
+      select: { subscribed: true },
+    });
+    ok(
+      "Consent: existing-User newsletter path normalises email and syncs both stores",
+      newsletterLike?.marketingConsent === true && newsletterSub?.subscribed === true
+    );
+  } finally {
+    await prisma.emailSubscriber.deleteMany({ where: { email: consentEmail } });
+    await prisma.user.deleteMany({ where: { email: consentEmail } });
+  }
+}
+
 void verifyPdfStampWrites()
   .then(() => verifyCountryWaitlistCms())
   .then(() => verifySalesNudgesTweaks())
@@ -5329,6 +5775,7 @@ void verifyPdfStampWrites()
   .then(() => {
     verifyBrandAssets();
   })
+  .then(() => verifyFrancesFeedbackBatch())
   .then(() => {
     console.log(failed === 0 ? "\n✅ All feedback/CMS checks passed." : `\n❌ ${failed} check(s) failed.`);
     process.exit(failed === 0 ? 0 : 1);
