@@ -5413,40 +5413,42 @@ async function verifyFrancesFeedbackBatch() {
   // so the rename must happen on the read path (and therefore on deploy sync).
   // It is a global copy request, not a link repair: it applies even to saved
   // payloads with repairsDisabled, preserving href and action exactly.
-  const staleCareerLink = {
-    label: "Career Track",
+  // Frances's screenshot supplied "Learning Track"; older payloads used the
+  // other wording. Both are the same learner-side label and must normalize.
+  const STALE_LEARNER_LABELS = ["Career Track", "Learning Track"] as const;
+  const staleLinks = STALE_LEARNER_LABELS.map((label) => ({
+    label,
     href: "/?track=career",
     action: "contact" as const,
-  };
+  }));
+  const preservesHrefAndAction = (link: { label: string; href: string; action?: string } | undefined) =>
+    link?.label === "Learner Track" &&
+    link.href === "/?track=career" &&
+    link.action === "contact";
   const staleCmsContents = mergeSiteFooterContent({
     columns: {
       ...DEFAULT_SITE_FOOTER.columns,
       contents: [
-        staleCareerLink,
+        ...staleLinks,
         { label: "Sales Track", href: "/?track=sales" },
         { label: "My custom label", href: "/custom" },
       ],
     },
   });
-  const renamedLegacy = staleCmsContents.columns.contents[0];
   ok(
-    "Footer: legacy CMS career-track label becomes Learner Track with href/action intact",
-    renamedLegacy?.label === "Learner Track" &&
-      renamedLegacy.href === "/?track=career" &&
-      renamedLegacy.action === "contact"
+    "Footer: both legacy CMS labels become Learner Track with href/action intact",
+    staleCmsContents.columns.contents.slice(0, 2).every(preservesHrefAndAction)
   );
-  const savedOldLabel = mergeSiteFooterContent({
+  const savedOldLabels = mergeSiteFooterContent({
     repairsDisabled: true,
     columns: {
       ...DEFAULT_SITE_FOOTER.columns,
-      contents: [staleCareerLink],
+      contents: [...staleLinks],
     },
-  }).columns.contents[0];
+  }).columns.contents;
   ok(
-    "Footer: repairsDisabled payload also renames the label, keeping href/action intact",
-    savedOldLabel?.label === "Learner Track" &&
-      savedOldLabel.href === "/?track=career" &&
-      savedOldLabel.action === "contact"
+    "Footer: repairsDisabled payload renames both labels, keeping href/action intact",
+    savedOldLabels.slice(0, 2).every(preservesHrefAndAction)
   );
   // Key order is not meaningful here (the merge re-spreads the payload), so
   // compare a stable, sorted-key serialisation.
@@ -5463,10 +5465,12 @@ async function verifyFrancesFeedbackBatch() {
   };
   const flaggedPayload = { repairsDisabled: true, ...staleCmsContents };
   ok(
-    "Footer: label rename is idempotent on both payload kinds and leaves custom labels alone",
+    "Footer: label rename is idempotent and preserves Sales/Glossary/custom labels",
     stableJson(mergeSiteFooterContent(staleCmsContents)) === stableJson(staleCmsContents) &&
       stableJson(mergeSiteFooterContent(flaggedPayload)) === stableJson(flaggedPayload) &&
-      staleCmsContents.columns.contents[2]?.label === "My custom label"
+      staleCmsContents.columns.contents[2]?.label === "Sales Track" &&
+      staleCmsContents.columns.contents[3]?.label === "My custom label" &&
+      staleCmsContents.columns.community.some((link) => link.label === "Glossary")
   );
   ok(
     "Footer: deploy sync uses the same repair-bearing footer merge",
