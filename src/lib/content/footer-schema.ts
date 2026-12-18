@@ -72,14 +72,16 @@ const MENTOR_APPLY_HREF = "/mentor-apply";
 const BE_A_MENTOR_LINK: FooterLinkItem = { label: "Be a Mentor", href: MENTOR_APPLY_HREF };
 
 /**
- * Global copy request (18 Dec): the old career-track label is now "Learner
- * Track" everywhere. This is a COPY pass, not a link repair, so it must run on
- * every read — including when `repairsDisabled` is true (that flag exists to
- * protect an owner's hrefs/actions/link list, not to opt out of site-wide
- * wording). Exact-match and idempotent: every other label is returned verbatim.
+ * Global copy request (18 Dec): both old learner-side labels — `career track`
+ * and `learning track` (the latter is what the live CMS row actually stores,
+ * from Frances's screenshot) — are now "Learner Track" everywhere. This is a
+ * COPY pass, not a link repair, so it must run on every read — including when
+ * `repairsDisabled` is true (that flag exists to protect an owner's
+ * hrefs/actions/link list, not to opt out of site-wide wording). Exact-match
+ * and idempotent: every other label is returned verbatim.
  */
 function normalizeFooterCopyLabel(label: string): string {
-  return /^career track$/i.test(label.trim()) ? "Learner Track" : label;
+  return /^(career track|learning track)$/i.test(label.trim()) ? "Learner Track" : label;
 }
 
 /** Always-on label pass; href and action are deliberately untouched. */
