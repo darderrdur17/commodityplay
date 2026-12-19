@@ -69,21 +69,25 @@ function ctaTextLine(label: string, link: string): string {
   return isBlankCopy(label) ? link : `${label}: ${link}`;
 }
 
-/** Operator inboxes for leads — CMS Footer list, then ADMIN_NOTIFY_EMAIL extras, then Frances. */
+/** Operator inboxes for leads: the support inbox, CMS Footer list, then ADMIN_NOTIFY_EMAIL extras. */
+export function mergeOperatorNotifyEmails(cmsEmails: string[], envExtras: string[]): string[] {
+  return normalizeOperatorNotifyEmails([BRAND_EMAIL_SUPPORT, ...cmsEmails, ...envExtras]);
+}
+
 export async function getOperatorNotifyEmails(): Promise<string[]> {
-  let cmsEmails: string[] = [BRAND_EMAIL_SUPPORT];
+  let cmsEmails: string[] = [];
   try {
     const data = await tryReadPublishedPayload<Partial<SiteFooterContent>>("site-footer");
     const footer = mergeSiteFooterContent(data);
     cmsEmails = normalizeOperatorNotifyEmails(footer.operatorNotifyEmails);
   } catch {
-    cmsEmails = [BRAND_EMAIL_SUPPORT];
+    cmsEmails = [];
   }
   const envExtras = (process.env.ADMIN_NOTIFY_EMAIL ?? "")
     .split(/[,;\s]+/)
     .map((email) => email.trim().toLowerCase())
     .filter(Boolean);
-  return normalizeOperatorNotifyEmails([...cmsEmails, ...envExtras]);
+  return mergeOperatorNotifyEmails(cmsEmails, envExtras);
 }
 
 export type OperatorLeadKind =

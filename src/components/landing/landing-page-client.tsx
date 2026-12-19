@@ -1,15 +1,10 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
-import {
-  ArrowRight, BookOpen, Users,
-  Star, Zap,
-  MessageSquare, FileText, Map, Target,
-  Pencil,
-} from "lucide-react";
+import { ArrowRight, Star, Zap, Pencil } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -43,10 +38,6 @@ import { LANDING_CTA } from "@/lib/landing-cta";
 import { starterSignupHref } from "@/lib/signup-routes";
 
 type Track = "career" | "sales";
-
-const ICON_MAP: Record<string, React.ComponentType<{ className?: string; style?: React.CSSProperties }>> = {
-  BookOpen, Target, Map, FileText, MessageSquare, Users,
-};
 
 interface Props {
   /** Server-merged landing content from getLandingContent() — never re-merge on the client. */
@@ -89,7 +80,6 @@ export function LandingPageClient({ content, edgeNotes, starterPackItems, starte
 
   // getLandingContent() already merges CMS edits with repo defaults on the server.
   const career = content.career;
-  const tierColors: Record<string, string> = { Pro: "#3280ff", Elite: "#B45309" };
   const whatsInside = content.whatsInside;
   const chapterCoverage = content.chapterCoverage;
   const caseStudySample = content.caseStudySample;
@@ -135,7 +125,7 @@ export function LandingPageClient({ content, edgeNotes, starterPackItems, starte
               }}
             />
             <div className="relative z-10 page-container">
-              <div className="max-w-3xl">
+              <div className="max-w-5xl">
                 <p
                   className={cn(
                     HERO_EYEBROW_BASE,
@@ -150,7 +140,7 @@ export function LandingPageClient({ content, edgeNotes, starterPackItems, starte
                     {career.headline}{" "}
                     <span className="text-accent italic">{career.headlineAccent}</span>
                   </h1>
-                  <p className="text-white/65 text-base sm:text-lg font-light leading-relaxed max-w-2xl mb-8 sm:mb-10">
+                  <p className="text-white/65 text-base sm:text-lg font-light leading-relaxed max-w-4xl mb-8 sm:mb-10">
                     {career.description}
                   </p>
                   <div className="flex flex-col sm:flex-row gap-3 sm:gap-4">
@@ -210,37 +200,30 @@ export function LandingPageClient({ content, edgeNotes, starterPackItems, starte
               </p>
             </Reveal>
             <StaggerChildren staggerDelay={0.08} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {whatsInside.features.map((f: LandingFeature) => {
-                const Icon = ICON_MAP[f.icon] || BookOpen;
-                const color = f.tier ? tierColors[f.tier] : "#3280ff";
-                return (
+              {whatsInside.features.map((f: LandingFeature) => (
                   <StaggerItem key={f.title}>
                     <div className="card-hover group h-full rounded-xl border border-border bg-white p-6 flex flex-col gap-4">
-                      <div className="flex items-start justify-between">
-                        <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: `${color}12` }}>
-                          <Icon className="w-5 h-5" style={{ color }} />
-                        </div>
+                      <div className="flex justify-end">
                         {f.tier && (
                           <Badge variant={f.tier === "Elite" ? "elite" : "pro"} size="sm">{f.tier}</Badge>
                         )}
                       </div>
                       <div className="flex-1">
-                        <h3 className="font-serif font-semibold text-gray-900 mb-2">{f.title}</h3>
+                        <h3 className="font-serif font-semibold text-[#092EA2] mb-2">{f.title}</h3>
                         <p className="text-sm text-muted-fg leading-relaxed">{f.desc}</p>
                       </div>
                     </div>
                   </StaggerItem>
-                );
-              })}
+                ))}
             </StaggerChildren>
           </section>
 
           {/* Chapter Coverage — accordion */}
           <section className="py-16 sm:py-24 bg-secondary border-y border-border">
             <div className="page-container">
-              <Reveal className="text-center mb-10 sm:mb-14 max-w-3xl mx-auto">
+              <Reveal className="text-center mb-10 sm:mb-14 max-w-5xl mx-auto">
                 <SectionCategoryLabel>{chapterCoverage.eyebrow}</SectionCategoryLabel>
-                <h2 className="font-serif text-[clamp(28px,4vw,44px)] font-bold tracking-tight text-gray-900 mb-4 leading-[1.1]">
+                <h2 className="font-serif text-[clamp(28px,3.5vw,40px)] font-bold tracking-tight text-gray-900 mb-4 leading-[1.1]">
                   {chapterCoverage.title}{" "}
                   <span className="text-primary-400 italic">{chapterCoverage.titleAccent}</span>
                 </h2>
@@ -337,10 +320,6 @@ export function LandingPageClient({ content, edgeNotes, starterPackItems, starte
             <GradientOrbs />
             <div className="relative z-10 page-container text-center">
               <Reveal>
-                <h2 className="font-serif text-[clamp(28px,5vw,52px)] font-bold tracking-tight text-white mb-5">
-                  {career.finalCtaTitle}{" "}
-                  <span className="text-accent italic font-normal">{career.finalCtaAccent}</span>
-                </h2>
                 {/* Optional image, uploaded from the admin (Career Hero → "Bottom
                     CTA image"). Owner request, 11 Oct 2026. Renders nothing at all
                     until an image is chosen, so the band is unchanged by default. */}
@@ -353,12 +332,14 @@ export function LandingPageClient({ content, edgeNotes, starterPackItems, starte
                     loading="lazy"
                   />
                 ) : null}
-                {/* Both labels are CMS-editable (Career Hero → "Bottom CTA
-                    buttons"). They were previously `career.ctaPrimary` + a
-                    hardcoded "Contact Us", which meant the closing band could not
-                    be reworded without also rewording the hero. */}
-                <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 mt-8">
-                  <Link href={starterSignupHref("career")} className="w-full sm:w-auto">
+                {/* Headline and primary CTA share one centred row on sm and up.
+                    The secondary button is retired, but its CMS field stays. */}
+                <div className="flex flex-col sm:flex-row items-center justify-center gap-x-6 gap-y-4 sm:gap-y-0">
+                  <h2 className="font-serif text-[clamp(28px,5vw,52px)] font-bold tracking-tight text-white">
+                    {career.finalCtaTitle}{" "}
+                    <span className="text-accent italic font-normal">{career.finalCtaAccent}</span>
+                  </h2>
+                  <Link href={starterSignupHref("career")} className="w-full sm:w-auto shrink-0">
                     <Button
                       size="xl"
                       variant="primary-dark"
@@ -367,14 +348,6 @@ export function LandingPageClient({ content, edgeNotes, starterPackItems, starte
                       {career.finalCtaPrimary} <ArrowRight className="w-5 h-5" />
                     </Button>
                   </Link>
-                  <Button
-                    size="xl"
-                    variant="outline-dark"
-                    className={cn("w-full sm:w-auto", LANDING_CTA)}
-                    onClick={() => setContactOpen(true)}
-                  >
-                    {career.finalCtaSecondary}
-                  </Button>
                 </div>
               </Reveal>
             </div>

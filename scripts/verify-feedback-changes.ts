@@ -249,6 +249,7 @@ import {
   CAREER_SAMPLE_EMAIL_SUBJECT,
   buildCareerSampleEmail,
   careerSampleFromAddress,
+  mergeOperatorNotifyEmails,
 } from "../src/lib/email";
 import { resolveWaitlistEntries } from "../src/lib/waitlist-match";
 import { syncConsentForEmail } from "../src/lib/marketing-consent";
@@ -5623,11 +5624,15 @@ async function verifyFrancesFeedbackBatch() {
   // ── Disclosure, mentor hover, account copy ───────────────────────────────
   const casePreviewSrc = read("src/components/landing/case-studies-preview.tsx");
   ok(
-    "Disclosure: catchLine is inside a native collapsed Insight details/summary",
+    "Disclosure: case title is the collapsed details summary and catchLine is revealed",
     casePreviewSrc.includes("<details") &&
       casePreviewSrc.includes("<summary") &&
-      casePreviewSrc.includes("Insight") &&
+      casePreviewSrc.includes("ChevronDown") &&
+      casePreviewSrc.includes("group-open:rotate-180") &&
+      casePreviewSrc.includes("[&::-webkit-details-marker]:hidden") &&
+      /<summary[\s\S]{0,400}\{card\.title\}/.test(casePreviewSrc) &&
       casePreviewSrc.includes("{card.catchLine}") &&
+      !casePreviewSrc.includes("Insight") &&
       !casePreviewSrc.includes('text-muted-fg italic leading-relaxed mb-3')
   );
   const mentorCardSrc = read("src/components/landing/mentor-demo-card.tsx");
@@ -6165,22 +6170,97 @@ function verifyDecNineteenBatch() {
 
   const mentorCard = read("src/components/landing/mentor-demo-card.tsx");
   ok(
-    "Mentor: sample panel is an absolute, non-interactive overlay with a unique id",
+    "Mentor: one centred, non-interactive sample panel with a unique per-mentor id",
     mentorCard.includes("pointer-events-none absolute") &&
       mentorCard.includes("z-20") &&
+      mentorCard.includes("left-1/2 -translate-x-1/2") &&
+      mentorCard.includes("top-1/2 -translate-y-1/2") &&
+      !mentorCard.includes("bottom-4") &&
+      mentorCard.includes("break-words") &&
       mentorCard.includes("mentor-sample-panel-${m.id}") &&
       mentorCard.includes("aria-describedby={") &&
       mentorCard.includes("sampleOpenIndex") &&
+      (mentorCard.match(/role="note"/g) ?? []).length === 1 &&
       !mentorCard.includes('id="mentor-sample-panel"') &&
-      !mentorCard.includes('className="mt-2 max-w-xs')
+      !mentorCard.includes("w-max max-w-xs") &&
+      !mentorCard.includes("top-full")
   );
   ok(
-    "Mentor: card root no longer clips the hover panel, corners stay rounded",
-    !mentorCard.includes("rounded-2xl overflow-hidden") &&
-      mentorCard.includes('className="bg-white rounded-2xl flex flex-col') &&
+    "Mentor: whole mentor row triggers the panel, card stays unclipped and rounded",
+    !mentorCard.includes("overflow-hidden") &&
+      mentorCard.includes('className="relative bg-white rounded-2xl flex flex-col') &&
       mentorCard.includes("border-b rounded-t-2xl") &&
       mentorCard.includes("border-t rounded-b-2xl") &&
-      mentorCard.includes("pointer-events-none absolute")
+      /<article[\s\S]{0,320}onMouseEnter/.test(mentorCard) &&
+      /<article[\s\S]{0,320}onFocus/.test(mentorCard) &&
+      mentorCard.includes("onMouseLeave={() => setSampleOpenIndex(null)}") &&
+      mentorCard.includes("event.currentTarget.contains(")
+  );
+
+  // Dec batch: layout widths, email delivery and checkout labels.
+  const landingClient = read("src/components/landing/landing-page-client.tsx");
+  ok(
+    "Career hero: headline and description containers widened for the CMS copy",
+    landingClient.includes('<div className="max-w-5xl">') &&
+      landingClient.includes("leading-relaxed max-w-4xl mb-8 sm:mb-10") &&
+      !landingClient.includes("leading-relaxed max-w-2xl mb-8 sm:mb-10")
+  );
+  ok(
+    "Chapter coverage: heading container widened so the CMS spectrum heading fits one line",
+    landingClient.includes('className="text-center mb-10 sm:mb-14 max-w-5xl mx-auto"') &&
+      landingClient.includes(
+        "text-[clamp(28px,3.5vw,40px)] font-bold tracking-tight text-gray-900 mb-4 leading-[1.1]"
+      ) &&
+      !landingClient.includes('className="text-center mb-10 sm:mb-14 max-w-3xl mx-auto"') &&
+      !landingClient.includes("whitespace-nowrap")
+  );
+  ok(
+    "What's Inside: no per-card icon tile and titles use the exact blue",
+    landingClient.includes('<h3 className="font-serif font-semibold text-[#092EA2] mb-2">') &&
+      landingClient.includes('className="flex justify-end"') &&
+      landingClient.includes('f.tier === "Elite" ? "elite" : "pro"') &&
+      !landingClient.includes("ICON_MAP") &&
+      !landingClient.includes("w-10 h-10 rounded-xl flex items-center justify-center")
+  );
+  const ctaBlock = landingClient.slice(landingClient.indexOf("bg-primary-800 section-dark"));
+  ok(
+    "Closing CTA: headline and primary button share one centred row, secondary button retired",
+    ctaBlock.includes(
+      "flex flex-col sm:flex-row items-center justify-center gap-x-6 gap-y-4 sm:gap-y-0"
+    ) &&
+      ctaBlock.includes('starterSignupHref("career")') &&
+      ctaBlock.includes("LANDING_CTA") &&
+      ctaBlock.includes("<Reveal>") &&
+      !ctaBlock.includes("finalCtaSecondary") &&
+      !ctaBlock.includes("setContactOpen(true)") &&
+      !/<h2[^>]*mb-5/.test(ctaBlock)
+  );
+  const checkoutLabel = read("src/app/checkout/checkout-client.tsx");
+  ok(
+    "Checkout: career plan labels read Learner while Sales stays Sales",
+    checkoutLabel.includes('const trackLabel = track === "SALES" ? "Sales" : "Learner";') &&
+      !checkoutLabel.includes('track === "SALES" ? "Sales" : "Career"')
+  );
+  ok(
+    "Promo: the single optional promo field is unchanged, no extra input was added",
+    (checkoutLabel.match(/aria-label="Promo code"/g) ?? []).length === 1 &&
+      checkoutLabel.includes("optional") &&
+      checkoutLabel.includes('placeholder="CP-XXXX-XXXX"')
+  );
+  const mentorApply = read("src/app/api/mentor-apply/route.ts");
+  ok(
+    "Mentor apply: operator email is awaited, failures logged, applicant still succeeds",
+    mentorApply.includes("await notifyOperatorLead({") &&
+      !mentorApply.includes("void notifyOperatorLead(") &&
+      mentorApply.includes("if (!notifyResult.ok)") &&
+      mentorApply.includes("console.error(") &&
+      mentorApply.includes("return NextResponse.json({ ok: true })")
+  );
+  ok(
+    "Operator notify: support inbox is always included even with a stale CMS list",
+    mergeOperatorNotifyEmails(["stale@commodityplay.ai"], []).includes(BRAND_EMAIL_SUPPORT) &&
+      mergeOperatorNotifyEmails([], ["admin@commodityplay.ai"]).join(",") ===
+        `${BRAND_EMAIL_SUPPORT},admin@commodityplay.ai`
   );
 }
 

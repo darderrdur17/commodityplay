@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, Clock } from "lucide-react";
+import { ArrowRight, ChevronDown, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { CaseStudyPreviewCard } from "@/data/landing-content";
 import { caseStudyCategoryPreviewStyle } from "@/lib/case-study-category-style";
@@ -52,14 +52,17 @@ export function CaseStudiesPreview({
                   <span className="text-[11px] font-semibold text-green-600">Full breakdown</span>
                 )}
               </div>
-              <h3 className="font-serif text-lg font-bold text-gray-900 mb-3 leading-snug">
-                {card.title}
-              </h3>
-              <details className="mb-3 text-sm text-muted-fg">
-                <summary className="cursor-pointer font-medium italic leading-relaxed focus-visible:outline-2 focus-visible:outline-offset-2">
-                  Insight
+              <details className="group mb-3">
+                <summary className="flex items-start justify-between gap-2 cursor-pointer list-none [&::-webkit-details-marker]:hidden focus-visible:outline-2 focus-visible:outline-offset-2">
+                  <h3 className="font-serif text-lg font-bold text-gray-900 leading-snug">
+                    {card.title}
+                  </h3>
+                  <ChevronDown
+                    className="w-4 h-4 mt-1 shrink-0 text-muted-fg transition-transform group-open:rotate-180"
+                    aria-hidden
+                  />
                 </summary>
-                <p className="mt-2 italic leading-relaxed">{card.catchLine}</p>
+                <p className="mt-2 text-sm text-muted-fg italic leading-relaxed">{card.catchLine}</p>
               </details>
               {!comingSoon ? (
                 <p className="text-sm text-gray-600 leading-relaxed line-clamp-3 flex-1">{card.excerpt}</p>

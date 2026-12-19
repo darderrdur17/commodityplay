@@ -74,6 +74,8 @@ export function MentorDemoCard({
   const previousViewRef = useRef<View>("roster");
 
   const mentor = content.mentors[mentorIndex];
+  const sampleMentor =
+    sampleOpenIndex === null ? null : content.mentors[sampleOpenIndex] ?? null;
   const trimmed = text.trim();
   const canSend = trimmed.length >= MIN_QUESTION;
 
@@ -145,6 +147,15 @@ export function MentorDemoCard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, mentorIndex]);
 
+  useEffect(() => {
+    if (sampleOpenIndex === null) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setSampleOpenIndex(null);
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [sampleOpenIndex]);
+
   const avatar = (
     <span
       className="w-11 h-11 rounded-full flex items-center justify-center shrink-0 border"
@@ -157,10 +168,16 @@ export function MentorDemoCard({
 
   return (
     <div
-      className="bg-white rounded-2xl flex flex-col border min-h-0 sm:min-h-[600px]"
+      className="relative bg-white rounded-2xl flex flex-col border min-h-0 sm:min-h-[600px]"
       style={{
         borderColor: theme.line,
         boxShadow: "0 22px 50px -26px rgba(8,40,30,0.35)",
+      }}
+      onMouseLeave={() => setSampleOpenIndex(null)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setSampleOpenIndex(null);
+        }
       }}
     >
       {view === "roster" && (
@@ -196,6 +213,8 @@ export function MentorDemoCard({
                 key={m.id}
                 className="grid grid-cols-[44px_1fr] sm:grid-cols-[44px_1fr_auto] gap-3.5 items-start py-[18px] border-b last:border-b-0"
                 style={{ borderColor: theme.line }}
+                onMouseEnter={() => askDisabled && setSampleOpenIndex(index)}
+                onFocus={() => askDisabled && setSampleOpenIndex(index)}
               >
                 {avatar}
                 <div className="min-w-0">
@@ -212,13 +231,7 @@ export function MentorDemoCard({
                     {m.bio}
                   </p>
                 </div>
-                <div
-                  className="relative col-start-2 justify-self-start sm:col-start-auto sm:justify-self-auto"
-                  onMouseEnter={() => askDisabled && setSampleOpenIndex(index)}
-                  onMouseLeave={() => setSampleOpenIndex(null)}
-                  onFocus={() => askDisabled && setSampleOpenIndex(index)}
-                  onBlur={() => setSampleOpenIndex(null)}
-                >
+                <div className="col-start-2 justify-self-start sm:col-start-auto sm:justify-self-auto">
                   <button
                     type="button"
                     ref={(el) => {
@@ -242,19 +255,6 @@ export function MentorDemoCard({
                   >
                     Ask a question
                   </button>
-                  {askDisabled && sampleOpenIndex === index && (
-                    <div
-                      id={`mentor-sample-panel-${m.id}`}
-                      role="note"
-                      aria-live="polite"
-                      className="pointer-events-none absolute left-0 top-full z-20 mt-1 w-max max-w-xs rounded-lg border px-3 py-2.5 text-[12px] leading-[1.5] shadow-lg"
-                      style={{ backgroundColor: theme.soft, borderColor: theme.line, color: theme.sub }}
-                    >
-                      <p className="font-bold mb-1" style={{ color: theme.deep }}>What a question looks like</p>
-                      <p>Sample question: &ldquo;{content.sampleQuestion}&rdquo;</p>
-                      <p className="mt-1.5">Sample answer: {content.sampleAnswer}</p>
-                    </div>
-                  )}
                 </div>
               </article>
             ))}
@@ -266,6 +266,20 @@ export function MentorDemoCard({
           >
             {content.rosterNote}
           </p>
+        </div>
+      )}
+
+      {view === "roster" && askDisabled && sampleMentor && (
+        <div
+          id={`mentor-sample-panel-${sampleMentor.id}`}
+          role="note"
+          aria-live="polite"
+          className="pointer-events-none absolute z-20 top-1/2 -translate-y-1/2 left-1/2 -translate-x-1/2 w-[90%] max-w-sm rounded-lg border px-3 py-2.5 text-[12px] leading-[1.5] shadow-lg"
+          style={{ backgroundColor: theme.soft, borderColor: theme.line, color: theme.sub }}
+        >
+          <p className="font-bold mb-1" style={{ color: theme.deep }}>What a question looks like</p>
+          <p className="break-words">Sample question: &ldquo;{content.sampleQuestion}&rdquo;</p>
+          <p className="mt-1.5 break-words">Sample answer: {content.sampleAnswer}</p>
         </div>
       )}
 
