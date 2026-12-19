@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -60,6 +60,25 @@ export function MentorConnectEditor({
     payload ?? DEFAULT_MENTOR_CONNECT_CONTENT
   );
   const apply = content.application;
+  const topicRefs = useRef<Array<HTMLInputElement | null>>([]);
+  const focusTopicIndexRef = useRef<number | null>(null);
+
+  // The payload is re-normalized on every edit and empty topic strings are
+  // filtered out. Seed a non-empty placeholder and select it so the new row is
+  // visible and immediately editable.
+  useEffect(() => {
+    const index = focusTopicIndexRef.current;
+    if (index === null) return;
+    focusTopicIndexRef.current = null;
+    const input = topicRefs.current[index];
+    input?.focus();
+    input?.select();
+  }, [apply.topics.length]);
+
+  function addTopic() {
+    focusTopicIndexRef.current = apply.topics.length;
+    patchApply({ topics: [...apply.topics, "New topic"] });
+  }
 
   function patch(next: MentorConnectContent) {
     onChange(next);
@@ -655,7 +674,7 @@ export function MentorConnectEditor({
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => patchApply({ topics: [...apply.topics, ""] })}
+                onClick={addTopic}
               >
                 <Plus className="w-3.5 h-3.5" /> Add topic
               </Button>
@@ -664,6 +683,9 @@ export function MentorConnectEditor({
               {apply.topics.map((topic, i) => (
                 <div key={i} className="flex items-center gap-2">
                   <input
+                    ref={(el) => {
+                      topicRefs.current[i] = el;
+                    }}
                     className={inputClass}
                     value={topic}
                     onChange={(e) => {

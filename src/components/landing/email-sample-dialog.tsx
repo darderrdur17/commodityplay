@@ -8,20 +8,25 @@ import { LANDING_CTA } from "@/lib/landing-cta";
 import { useEscapeToClose } from "@/lib/use-escape-to-close";
 
 /**
- * "Get an email sample" dialog. Anonymous visitors give an address; signed-in
- * visitors use their account email. This only sends an example note — it does
- * not subscribe anyone to marketing email and does not change access.
+ * "Get an email sample" dialog. A free account is required: signed-in visitors
+ * use their account email, while anonymous visitors are invited to sign up.
+ * This only sends an example note. It does not subscribe anyone to marketing
+ * email and does not change access.
  */
 export function EmailSampleDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { data: session } = useSession();
   const accountEmail = session?.user?.email?.trim() ?? "";
-  const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-  const emailRef = useRef<HTMLInputElement>(null);
+  const [signupCallback, setSignupCallback] = useState("/");
   const sendRef = useRef<HTMLButtonElement>(null);
+  const signupRef = useRef<HTMLAnchorElement>(null);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    setSignupCallback(`${window.location.pathname}${window.location.search}`);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -29,7 +34,7 @@ export function EmailSampleDialog({ open, onClose }: { open: boolean; onClose: (
     // Focus the first actionable control once the dialog is in the DOM.
     window.setTimeout(() => {
       if (accountEmail) sendRef.current?.focus({ preventScroll: true });
-      else emailRef.current?.focus({ preventScroll: true });
+      else signupRef.current?.focus({ preventScroll: true });
     }, 0);
     return () => {
       restoreFocusRef.current?.focus?.({ preventScroll: true });
@@ -47,13 +52,16 @@ export function EmailSampleDialog({ open, onClose }: { open: boolean; onClose: (
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    // The route uses the session email only; an anonymous visitor never reaches
+    // this handler because the form is not rendered for them.
+    if (!accountEmail) return;
     setLoading(true);
     setError("");
     try {
       const res = await fetch("/api/career/email-sample", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(accountEmail ? { email: accountEmail } : { email: email.trim() }),
+        body: JSON.stringify({}),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -96,39 +104,19 @@ export function EmailSampleDialog({ open, onClose }: { open: boolean; onClose: (
           Get an email sample
         </h2>
         <p id="email-sample-description" className="mt-2 text-sm text-muted-fg leading-relaxed">
-          We&apos;ll send one example of the weekly market note to your inbox. No account and no
-          newsletter subscription needed.
+          We&apos;ll send one example of the weekly market note to your inbox. A free account is
+          needed to request a sample.
         </p>
 
         {success ? (
           <div className="mt-5 rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-800" role="status" aria-live="polite">
             {success}
           </div>
-        ) : (
+        ) : accountEmail ? (
           <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-            {accountEmail ? (
-              <p className="rounded-lg bg-secondary px-3 py-2.5 text-sm text-gray-800">
-                Sending to your account email: <strong>{accountEmail}</strong>
-              </p>
-            ) : (
-              <div>
-                <label htmlFor="career-sample-email" className="mb-1.5 block text-sm font-medium text-gray-800">
-                  Your email address
-                </label>
-                <input
-                  id="career-sample-email"
-                  ref={emailRef}
-                  type="email"
-                  required
-                  maxLength={254}
-                  autoComplete="email"
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  placeholder="your@email.com"
-                  className="w-full rounded-lg border border-border px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary-400"
-                />
-              </div>
-            )}
+            <p className="rounded-lg bg-secondary px-3 py-2.5 text-sm text-gray-800">
+              Sending to your account email: <strong>{accountEmail}</strong>
+            </p>
             {error && (
               <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert" aria-live="assertive">
                 {error}
@@ -139,11 +127,23 @@ export function EmailSampleDialog({ open, onClose }: { open: boolean; onClose: (
               type="submit"
               loading={loading}
               className={LANDING_CTA}
-              disabled={loading || (!accountEmail && !email.trim())}
+              disabled={loading}
             >
               Send me the sample
             </Button>
           </form>
+        ) : (
+          <div className="mt-5 rounded-lg border border-primary-line bg-primary-soft p-4 text-sm text-gray-800">
+            <p>Create a free account to request a sample.</p>
+            <a
+              ref={signupRef}
+              href={`/signup?callbackUrl=${encodeURIComponent(signupCallback)}`}
+              onClick={handleClose}
+              className="mt-2 inline-block font-semibold text-primary-400 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+            >
+              Sign up for free
+            </a>
+          </div>
         )}
 
         <div className="mt-4 text-right">

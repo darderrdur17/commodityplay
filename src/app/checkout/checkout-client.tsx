@@ -24,7 +24,7 @@ import type { BillingCadence, PlanTerm, PlanTier, PlanTrack } from "@/data/prici
  * Two jobs, and nothing else:
  *   1. show the member exactly what they are about to be charged, derived from
  *      `src/data/pricing-shared.ts` (never a literal amount), and
- *   2. collect an OPTIONAL referral code, validated server-side.
+ *   2. collect an OPTIONAL promo code, validated server-side.
  *
  * The code is not trusted here. "Validate" is a convenience so the member sees a
  * rejection before being handed to Stripe; `/api/stripe/checkout` re-runs the whole
@@ -36,7 +36,7 @@ export interface CheckoutClientProps {
   cadence: BillingCadence;
   /** The member's own track — the server charges this one regardless. */
   track: PlanTrack;
-  /** Whether to render the referral field at all. Cosmetic only. */
+  /** Whether to render the promo field at all. Cosmetic only. */
   eligible: boolean;
   /** `isPaymentsLive()`, resolved server-side so both renders agree. */
   paymentsLive: boolean;
@@ -97,7 +97,7 @@ export function CheckoutClient({
   async function handleValidate() {
     const value = code.trim();
     if (!value) {
-      setResult({ valid: false, message: "Enter a referral code.", code: "" });
+      setResult({ valid: false, message: "Enter a promo code.", code: "" });
       return;
     }
 
@@ -162,7 +162,7 @@ export function CheckoutClient({
       }
       setError("Could not start checkout. Please try again.");
     } catch (err) {
-      // A rejected referral code surfaces here with the server's own message.
+      // A rejected promo code surfaces here with the server's own message.
       setError(err instanceof Error ? err.message : "Could not start checkout.");
     } finally {
       payInFlight.current = false;
@@ -184,16 +184,16 @@ export function CheckoutClient({
           Checkout
         </h1>
         <p className="mt-2 text-sm text-muted-fg">
-          {/* An ineligible member has no referral field, so inviting them to "add a
-              referral code" would point at something that is not on the page.
+          {/* An ineligible member has no promo field, so inviting them to "add a
+              promo code" would point at something that is not on the page.
               ⚠️ "then continue to secure payment" is only true while payments are
-              LIVE — with checkout closed it promises a step that does not exist. */}
+              live - with checkout closed it promises a step that does not exist. */}
           {paymentsLive
             ? eligible
-              ? "Review your plan, add a referral code if you have one, then continue to secure payment."
+              ? "Review your plan, add a promo code if you have one, then continue to secure payment."
               : "Review your plan, then continue to secure payment."
             : eligible
-              ? "Review your plan and add a referral code if you have one."
+              ? "Review your plan and add a promo code if you have one."
               : "Review your plan."}
         </p>
 
@@ -241,12 +241,12 @@ export function CheckoutClient({
           </dl>
         </div>
 
-        {/* ── Referral code ────────────────────────────────────────────────── */}
+        {/* ── Promo code ───────────────────────────────────────────────────── */}
         {paymentsLive && (
           <div className="mt-6 rounded-xl border border-border bg-white p-5">
             <div className="flex items-center gap-2">
               <Tag className="w-4 h-4 text-primary-400" />
-              <p className="text-sm font-semibold text-gray-900">Referral code</p>
+              <p className="text-sm font-semibold text-gray-900">Promo code</p>
               {/* "optional" only makes sense when there IS a field to leave blank.
                   For an ineligible member the panel is informational, and calling
                   it optional contradicts the line below it. */}
@@ -269,7 +269,7 @@ export function CheckoutClient({
                     placeholder="CP-XXXX-XXXX"
                     autoComplete="off"
                     spellCheck={false}
-                    aria-label="Referral code"
+                    aria-label="Promo code"
                     className={inputClass}
                   />
                   <div className="flex gap-2">
@@ -316,7 +316,7 @@ export function CheckoutClient({
                         <p className="font-semibold">{result.code} accepted.</p>
                         <p className="mt-0.5">
                           {rewardConfigured
-                            ? "Your referral discount will be applied on your first invoice."
+                            ? "Your promo discount will be applied on your first invoice."
                             : rewardPendingMessage}
                         </p>
                       </div>
@@ -330,7 +330,7 @@ export function CheckoutClient({
               // Neutral, no input. The server rejects an ineligible member anyway —
               // this line exists so the page does not look broken to them.
               <p className="mt-2 text-sm text-muted-fg">
-                Referral codes are available to university and corporate accounts.
+                Promo codes are available to university and corporate accounts.
               </p>
             )}
           </div>

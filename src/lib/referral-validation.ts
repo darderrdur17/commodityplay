@@ -56,17 +56,17 @@ export type ReferralRejectionReason =
  * matters, and a clear reason is far more useful to a member who mistyped.
  */
 export const REFERRAL_REJECTION_MESSAGES: Record<ReferralRejectionReason, string> = {
-  EMPTY: "Enter a referral code.",
-  MALFORMED: "That does not look like a referral code. Check the format and try again.",
+  EMPTY: "Enter a promo code.",
+  MALFORMED: "That does not look like a promo code. Check the format and try again.",
   NOT_ELIGIBLE:
-    "Referral codes are available to university and corporate accounts only.",
-  UNKNOWN: "We could not find that referral code.",
-  DISABLED: "That referral code is no longer active.",
-  EXPIRED: "That referral code has expired.",
-  ALREADY_REDEEMED: "That referral code has already been used.",
-  ALREADY_USED_BY_MEMBER: "You have already used a referral code on this account.",
+    "Promo codes are available to university and corporate accounts only.",
+  UNKNOWN: "We could not find that promo code.",
+  DISABLED: "That promo code is no longer active.",
+  EXPIRED: "That promo code has expired.",
+  ALREADY_REDEEMED: "That promo code has already been used.",
+  ALREADY_USED_BY_MEMBER: "You have already used a promo code on this account.",
   CHECKOUT_IN_PROGRESS:
-    "A checkout is already in progress for this code. Wait a moment and try again.",
+    "A checkout is already in progress for this promo code. Wait a moment and try again.",
 };
 
 /** Result of a validation attempt. Same shape on every path. */
