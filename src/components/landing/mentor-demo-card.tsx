@@ -65,8 +65,8 @@ export function MentorDemoCard({
   const [sentQuestion, setSentQuestion] = useState("");
   const [sentConsent, setSentConsent] = useState(false);
   const [typing, setTyping] = useState(false);
-  /** Preview of the CMS sample Q&A while an inert "Ask a question" is hovered/focused. */
-  const [sampleOpen, setSampleOpen] = useState(false);
+  /** Index of the mentor whose sample Q&A is previewed while the inert button is hovered/focused. */
+  const [sampleOpenIndex, setSampleOpenIndex] = useState<number | null>(null);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const askRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -157,7 +157,7 @@ export function MentorDemoCard({
 
   return (
     <div
-      className="bg-white rounded-2xl overflow-hidden flex flex-col border min-h-0 sm:min-h-[600px]"
+      className="bg-white rounded-2xl flex flex-col border min-h-0 sm:min-h-[600px]"
       style={{
         borderColor: theme.line,
         boxShadow: "0 22px 50px -26px rgba(8,40,30,0.35)",
@@ -166,7 +166,7 @@ export function MentorDemoCard({
       {view === "roster" && (
         <div className="flex flex-col flex-1">
           <div
-            className="flex items-center justify-between gap-3 px-[22px] py-[18px] border-b"
+            className="flex items-center justify-between gap-3 px-[22px] py-[18px] border-b rounded-t-2xl"
             style={{ borderColor: theme.line }}
           >
             <div>
@@ -212,7 +212,13 @@ export function MentorDemoCard({
                     {m.bio}
                   </p>
                 </div>
-                <div className="col-start-2 justify-self-start sm:col-start-auto sm:justify-self-auto">
+                <div
+                  className="relative col-start-2 justify-self-start sm:col-start-auto sm:justify-self-auto"
+                  onMouseEnter={() => askDisabled && setSampleOpenIndex(index)}
+                  onMouseLeave={() => setSampleOpenIndex(null)}
+                  onFocus={() => askDisabled && setSampleOpenIndex(index)}
+                  onBlur={() => setSampleOpenIndex(null)}
+                >
                   <button
                     type="button"
                     ref={(el) => {
@@ -220,13 +226,13 @@ export function MentorDemoCard({
                     }}
                     onClick={() => openForm(index)}
                     aria-disabled={askDisabled}
-                    aria-describedby={askDisabled && sampleOpen ? "mentor-sample-panel" : undefined}
-                    onMouseEnter={() => askDisabled && setSampleOpen(true)}
-                    onMouseLeave={() => setSampleOpen(false)}
-                    onFocus={() => askDisabled && setSampleOpen(true)}
-                    onBlur={() => setSampleOpen(false)}
+                    aria-describedby={
+                      askDisabled && sampleOpenIndex === index
+                        ? `mentor-sample-panel-${m.id}`
+                        : undefined
+                    }
                     onKeyDown={(event) => {
-                      if (event.key === "Escape") setSampleOpen(false);
+                      if (event.key === "Escape") setSampleOpenIndex(null);
                     }}
                     className={cn(
                       "text-[12.5px] font-semibold rounded-lg px-3.5 py-2.5 border bg-white whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2",
@@ -236,12 +242,12 @@ export function MentorDemoCard({
                   >
                     Ask a question
                   </button>
-                  {askDisabled && sampleOpen && (
+                  {askDisabled && sampleOpenIndex === index && (
                     <div
-                      id="mentor-sample-panel"
+                      id={`mentor-sample-panel-${m.id}`}
                       role="note"
                       aria-live="polite"
-                      className="mt-2 max-w-xs rounded-lg border px-3 py-2.5 text-[12px] leading-[1.5]"
+                      className="pointer-events-none absolute left-0 top-full z-20 mt-1 w-max max-w-xs rounded-lg border px-3 py-2.5 text-[12px] leading-[1.5] shadow-lg"
                       style={{ backgroundColor: theme.soft, borderColor: theme.line, color: theme.sub }}
                     >
                       <p className="font-bold mb-1" style={{ color: theme.deep }}>What a question looks like</p>
@@ -255,7 +261,7 @@ export function MentorDemoCard({
           </div>
 
           <p
-            className="px-[22px] py-[14px] text-[12.5px] border-t"
+            className="px-[22px] py-[14px] text-[12.5px] border-t rounded-b-2xl"
             style={{ color: theme.mute, borderColor: theme.line, backgroundColor: theme.soft }}
           >
             {content.rosterNote}

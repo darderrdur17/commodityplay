@@ -3633,7 +3633,7 @@ async function verifyReferralCodes() {
   ok(
     "Referral: a P2002 race on the reserve INSERT becomes a 409",
     checkoutSrc.includes("isUniqueViolation(err)") &&
-      checkoutSrc.includes("This referral code has just been used") &&
+      checkoutSrc.includes("This promo code has just been used") &&
       checkoutSrc.includes("{ status: 409 }")
   );
   ok(
@@ -3927,7 +3927,7 @@ async function verifyReferralCodes() {
   );
   ok(
     "Referral: CHECKOUT_IN_PROGRESS exists in the one message map, with member-facing copy",
-    /CHECKOUT_IN_PROGRESS:\s*\n?\s*"A checkout is already in progress for this code\. Wait a moment and try again\."/.test(
+    /CHECKOUT_IN_PROGRESS:\s*\n?\s*"A checkout is already in progress for this promo code\. Wait a moment and try again\."/.test(
       referralValidationSrc
     )
   );
@@ -3958,7 +3958,7 @@ async function verifyReferralCodes() {
   ok(
     "Referral: /checkout says 'accepted' for the code, and only claims a discount when one exists",
     checkoutClientSrc.includes("{result.code} accepted.") &&
-      /rewardConfigured[\s\S]{0,140}Your referral discount will be applied on your first invoice\./.test(
+      /rewardConfigured[\s\S]{0,140}Your promo discount will be applied on your first invoice\./.test(
         checkoutClientSrc
       ) &&
       checkoutClientSrc.includes(": rewardPendingMessage")
@@ -6056,6 +6056,134 @@ function verifyCustomMentorSegments() {
   );
 }
 
+// ── 19 Dec batch: dashboard/starter CTAs, sample gate, promo copy, Stripe ──
+function verifyDecNineteenBatch() {
+  const read = (relativePath: string) =>
+    fs.readFileSync(path.join(process.cwd(), relativePath), "utf8");
+  const dashboardClient = read("src/app/dashboard/dashboard-client.tsx");
+  ok(
+    "Dashboard: Free Pack CTA routes to /starter-pack instead of downloading a zip",
+    /function handleDownloadStarterPack\(\)\s*\{\s*router\.push\("\/starter-pack"\);\s*\}/.test(
+      dashboardClient
+    ) &&
+      !dashboardClient.includes('fetch("/api/starter-pack/bundle")') &&
+      !dashboardClient.includes("downloadingStarterPack")
+  );
+
+  const starterClient = read("src/app/starter-pack/starter-pack-client.tsx");
+  ok(
+    "Starter Pack: upgrade CTA opens pricing, anonymous signup returns to career pricing",
+    starterClient.includes("router.push(PRICING_HREF)") &&
+      starterClient.includes("encodeURIComponent(CAREER_PRICING_PATH)") &&
+      !starterClient.includes('router.push("/checkout') &&
+      !starterClient.includes("isPaymentsLive")
+  );
+  ok(
+    "Starter Pack: hero keeps heading/description but drops the CMS CTA button",
+    !starterClient.includes("hero.ctaLabel") &&
+      starterClient.includes("hero.title") &&
+      starterClient.includes("hero.description") &&
+      !starterClient.includes("loadingPro")
+  );
+
+  const sampleRoute = read("src/app/api/career/email-sample/route.ts");
+  ok(
+    "Email sample: API requires a session and uses only the session email",
+    sampleRoute.includes("{ status: 401 }") &&
+      /const sessionEmail = session\?\.user\?\.email\?\.trim\(\)/.test(sampleRoute) &&
+      !sampleRoute.includes("parsed.data.email") &&
+      sampleRoute.includes("RATE_LIMITS.careerEmailSample")
+  );
+  const sampleDialog = read("src/components/landing/email-sample-dialog.tsx");
+  ok(
+    "Email sample: anonymous visitors see a signup prompt, not an email field",
+    sampleDialog.includes("A free account is") &&
+      sampleDialog.includes("/signup?callbackUrl=") &&
+      !sampleDialog.includes('id="career-sample-email"') &&
+      sampleDialog.includes("Sending to your account email")
+  );
+
+  const checkout = read("src/app/checkout/checkout-client.tsx");
+  ok(
+    "Checkout: member-facing code copy reads Promo code throughout",
+    checkout.includes("Promo code") &&
+      checkout.includes("Enter a promo code.") &&
+      checkout.includes("Promo codes are available") &&
+      checkout.includes('aria-label="Promo code"') &&
+      !/Referral code|referral code|Referral codes/.test(checkout)
+  );
+
+  // The dynamic messages are rendered at checkout-client:324 and :352. Grep the
+  // source STRING LITERALS (not comments or identifiers) so a future copy edit
+  // that reintroduces "referral code" fails here even if the static UI is clean.
+  const stringLiterals = (src: string) =>
+    [...src.matchAll(/"([^"\\]*(?:\\.[^"\\]*)*)"/g)].map((m) => m[1]!);
+  const validationSrc = read("src/lib/referral-validation.ts");
+  const rejectionLiterals = stringLiterals(validationSrc);
+  ok(
+    "Promo copy: dynamic rejection messages never say referral code",
+    rejectionLiterals.length >= 9 &&
+      rejectionLiterals.every((line) => !/referral code/i.test(line)) &&
+      validationSrc.includes('EMPTY: "Enter a promo code."') &&
+      validationSrc.includes("That does not look like a promo code") &&
+      validationSrc.includes("Promo codes are available to university") &&
+      validationSrc.includes("We could not find that promo code.") &&
+      validationSrc.includes("That promo code is no longer active.") &&
+      validationSrc.includes("That promo code has expired.") &&
+      validationSrc.includes("That promo code has already been used.") &&
+      validationSrc.includes("You have already used a promo code on this account.")
+  );
+
+  const stripeRoute = read("src/app/api/stripe/checkout/route.ts");
+  ok(
+    "Stripe: Managed Payments opt-out is in session params, not request options",
+    /managed_payments:\s*\{\s*enabled:\s*false\s*\}/.test(stripeRoute) &&
+      stripeRoute.includes('apiVersion: "2025-03-31.basil"') &&
+      stripeRoute.indexOf("managed_payments:") < stripeRoute.indexOf("apiVersion:") &&
+      stripeRoute.includes("satisfies Stripe.Checkout.SessionCreateParams")
+  );
+  ok(
+    "Promo copy: checkout API error strings never say referral code",
+    stripeRoute.includes("That promo code cannot be used.") &&
+      stripeRoute.includes("This promo code has just been used. Remove it and try again.") &&
+      stringLiterals(stripeRoute).every((line) => !/referral code/i.test(line))
+  );
+
+  const mentorEditor = read("src/app/admin/editors/mentor-connect-editor.tsx");
+  const withNewTopic = normalizeMentorConnectPayload({
+    ...DEFAULT_MENTOR_CONNECT_CONTENT,
+    application: {
+      ...DEFAULT_MENTOR_CONNECT_CONTENT.application,
+      topics: [...DEFAULT_MENTOR_CONNECT_CONTENT.application.topics, "New topic"],
+    },
+  });
+  ok(
+    "Mentor connect: Add topic seeds a non-empty row that survives normalization",
+    mentorEditor.includes('topics: [...apply.topics, "New topic"]') &&
+      withNewTopic.application.topics.at(-1) === "New topic"
+  );
+
+  const mentorCard = read("src/components/landing/mentor-demo-card.tsx");
+  ok(
+    "Mentor: sample panel is an absolute, non-interactive overlay with a unique id",
+    mentorCard.includes("pointer-events-none absolute") &&
+      mentorCard.includes("z-20") &&
+      mentorCard.includes("mentor-sample-panel-${m.id}") &&
+      mentorCard.includes("aria-describedby={") &&
+      mentorCard.includes("sampleOpenIndex") &&
+      !mentorCard.includes('id="mentor-sample-panel"') &&
+      !mentorCard.includes('className="mt-2 max-w-xs')
+  );
+  ok(
+    "Mentor: card root no longer clips the hover panel, corners stay rounded",
+    !mentorCard.includes("rounded-2xl overflow-hidden") &&
+      mentorCard.includes('className="bg-white rounded-2xl flex flex-col') &&
+      mentorCard.includes("border-b rounded-t-2xl") &&
+      mentorCard.includes("border-t rounded-b-2xl") &&
+      mentorCard.includes("pointer-events-none absolute")
+  );
+}
+
 void verifyPdfStampWrites()
   .then(() => verifyCountryWaitlistCms())
   .then(() => verifySalesNudgesTweaks())
@@ -6080,6 +6208,9 @@ void verifyPdfStampWrites()
   .then(() => verifyFrancesFeedbackBatch())
   .then(() => {
     verifyCustomMentorSegments();
+  })
+  .then(() => {
+    verifyDecNineteenBatch();
   })
   .then(() => {
     console.log(failed === 0 ? "\n✅ All feedback/CMS checks passed." : `\n❌ ${failed} check(s) failed.`);

@@ -11,9 +11,8 @@ import { MarketNoteStrip } from "@/components/landing/market-note-strip";
 import type { StarterInfographic, StarterPackHero, StarterUpgradeCta } from "@/data/starter-pack";
 import { attachmentHref, resolveAttachmentUrl } from "@/lib/content/attachments";
 import { StarterPackModal } from "@/components/landing/starter-pack-modal";
-import { isPaymentsLive } from "@/lib/payments";
 import { PAGE_HERO_TOP, PAGE_HERO_BOTTOM, PAGE_CTA_PY } from "@/lib/layout-constants";
-import { CAREER_PLAN_HREF } from "@/lib/pricing-routes";
+import { PRICING_HREF, CAREER_PRICING_PATH } from "@/lib/pricing-routes";
 
 const STARTER_PACK_HREF = "/starter-pack";
 
@@ -41,7 +40,6 @@ export function StarterPackClient({
   upgradeCta: StarterUpgradeCta;
 }) {
   const [modalOpen, setModalOpen] = useState(false);
-  const [loadingPro, setLoadingPro] = useState(false);
   const router = useRouter();
   const { data: session } = useSession();
 
@@ -56,25 +54,15 @@ export function StarterPackClient({
   }
 
   function handleUpgradePro() {
-    if (!isPaymentsLive()) {
-      if (!session?.user) {
-        router.push(`/signup?plan=pro&callbackUrl=${encodeURIComponent("/account")}`);
-        return;
-      }
-      router.push("/account");
-      return;
-    }
     if (!session?.user) {
-      router.push(`/signup?plan=pro&callbackUrl=${encodeURIComponent(CAREER_PLAN_HREF("pro"))}`);
+      // Anonymous visitors sign up first and land back on the career pricing path.
+      router.push(
+        `/signup?plan=pro&callbackUrl=${encodeURIComponent(CAREER_PRICING_PATH)}`
+      );
       return;
     }
-    // Payments are live: go through the in-app `/checkout` step so the member can
-    // review the plan and optionally enter a referral code before Stripe. Pro,
-    // billed monthly — the same plan `startCheckout("pro")` used to open directly.
-    //
-    // The spinner stays on while the server-rendered /checkout route loads.
-    setLoadingPro(true);
-    router.push("/checkout?plan=pro&term=monthly&cadence=monthly");
+    // Signed-in members go straight to the pricing page to choose a plan.
+    router.push(PRICING_HREF);
   }
 
   return (
@@ -94,12 +82,9 @@ export function StarterPackClient({
             <h1 className="font-serif text-[clamp(32px,5vw,56px)] font-bold text-white mb-4 max-w-2xl leading-tight">
               {hero.title}
             </h1>
-            <p className="text-white/65 text-lg max-w-xl mb-8 leading-relaxed">
+            <p className="text-white/65 text-lg max-w-xl leading-relaxed">
               {hero.description}
             </p>
-            <Button size="xl" variant="primary-dark" onClick={handleDownloadGate}>
-              {hero.ctaLabel} <ArrowRight className="w-5 h-5" />
-            </Button>
           </Reveal>
         </div>
       </section>
@@ -262,7 +247,6 @@ export function StarterPackClient({
             variant="primary-dark"
             className="w-full md:w-auto shrink-0"
             onClick={handleUpgradePro}
-            loading={loadingPro}
           >
             {upgradeCta.buttonLabel} <ArrowRight className="w-4 h-4" />
           </Button>

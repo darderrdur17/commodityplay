@@ -12,9 +12,10 @@ import {
 } from "@/lib/rate-limit";
 
 /**
- * "Get an email sample" — sends the fixed career sample note to the address the
- * visitor supplies. Deliberately NOT a lead-capture endpoint: it never writes
- * an EmailSubscriber row and never grants access or changes a member's tier.
+ * "Get an email sample" sends the fixed career sample note to the signed-in
+ * member's account email. A free account is required, so anonymous requests are
+ * rejected. Deliberately NOT a lead-capture endpoint: it never writes an
+ * EmailSubscriber row and never grants access or changes a member's tier.
  */
 const schema = z.object({
   // 254 is the RFC maximum for an email address; `.email()` alone does not
@@ -28,20 +29,17 @@ const schema = z.object({
 });
 
 export async function POST(req: NextRequest) {
-  const body = await req.json().catch(() => null);
-  const parsed = schema.safeParse(body ?? {});
-  if (!parsed.success) {
+  const session = await auth();
+  const sessionEmail = session?.user?.email?.trim();
+  if (!sessionEmail) {
     return NextResponse.json(
-      { error: parsed.error.errors[0]?.message ?? "Invalid email address" },
-      { status: 400 }
+      { error: "Please sign in to request a sample." },
+      { status: 401 }
     );
   }
 
-  // A signed-in visitor uses the account email even if the client sends one;
-  // that address is still parsed through the same schema above.
-  const session = await auth();
-  const candidate = session?.user?.email?.trim() || parsed.data.email?.trim() || "";
-  const validated = schema.shape.email.safeParse(candidate);
+  // The address always comes from the session, never from the request body.
+  const validated = schema.shape.email.safeParse(sessionEmail);
   if (!validated.success) {
     return NextResponse.json({ error: "Please enter a valid email address" }, { status: 400 });
   }

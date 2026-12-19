@@ -217,7 +217,7 @@ export async function POST(req: NextRequest) {
         const conflict =
           check.reason === "ALREADY_REDEEMED" || check.reason === "ALREADY_USED_BY_MEMBER";
         return NextResponse.json(
-          { error: check.message ?? "That referral code cannot be used.", reason: check.reason },
+          { error: check.message ?? "That promo code cannot be used.", reason: check.reason },
           { status: conflict ? 409 : 400 }
         );
       }
@@ -286,7 +286,7 @@ export async function POST(req: NextRequest) {
         if (isUniqueViolation(err)) {
           return NextResponse.json(
             {
-              error: "This referral code has just been used. Remove it and try again.",
+              error: "This promo code has just been used. Remove it and try again.",
               reason: "ALREADY_REDEEMED",
             },
             { status: 409 }
@@ -331,74 +331,86 @@ export async function POST(req: NextRequest) {
       ? { referralCodeId }
       : {};
 
+    const sessionParams = {
+      customer: customerId,
+      // Managed Payments is enabled by default on this account. Until product
+      // tax codes are configured, each session must explicitly opt out or
+      // Stripe rejects it with "the product tax code is missing".
+      managed_payments: { enabled: false },
+      // 🔴 Every plan is a subscription now - there is no one-time product left.
+      mode: "subscription",
+      line_items: [{ price: priceId, quantity: 1 }],
+      success_url: `${origin}/account?upgraded=1`,
+      cancel_url: `${origin}/account?cancelled=1`,
+      metadata: { userId, plan: tier, term, cadence, track, ...referralMetadata },
+      subscription_data: {
+        // 🔴 NO `trial_period_days`. The 60-day trial was how the OLD "12 + 2 free"
+        // model delivered its two free months. The annual benefit is now the flat 15%
+        // discount, so a trial on top would be a DOUBLE discount that contradicts the
+        // displayed annual price. Do not reinstate it.
+        metadata: { userId, plan: tier, term, cadence, track, ...referralMetadata },
+      },
+      // Promo-code entry is offered on every plan that has no discount of its own.
+      //
+      // The two are mutually exclusive BY CONSTRUCTION, not by luck: Stripe
+      // rejects `allow_promotion_codes` combined with `discounts`, and
+      // `effectiveDiscount` is non-null only when a coupon actually resolved
+      // (the term coupon, or the referral coupon from the environment). So a
+      // member redeeming a referral code gets the discount and no promo field,
+      // and everyone else gets the promo field and no discount.
+      ...(effectiveDiscount
+        ? { discounts: [effectiveDiscount] }
+        : { allow_promotion_codes: true }),
+      billing_address_collection: "required",
+      customer_update: { address: "auto", name: "auto" },
+      // 🔴 The session must NOT outlive the referral reservation.
+      //
+      // Stripe's default is 24 HOURS, but a RESERVED redemption is released by
+      // the stale sweep after REFERRAL_RESERVATION_TTL_MS. With the default, a
+      // member could reserve a code, abandon for an hour, start a different
+      // checkout (deleting the old row), then pay the stale session - Stripe
+      // honours the discount baked into it while the redemption row is gone, so
+      // the single-use code reads as unused and can be redeemed again.
+      //
+      // Pinning `expires_at` makes the session unpayable before its reservation
+      // can be released. `REFERRAL_RESERVATION_TTL_MS` is deliberately the
+      // larger of the two constants; see the invariant documented next to it.
+      expires_at: Math.floor((Date.now() + REFERRAL_SESSION_TTL_MS) / 1000),
+      // Now for every plan, not just Elite: every plan is recurring.
+      saved_payment_method_options: { payment_method_save: "enabled" },
+      // 🔴 `payment_method_types` is deliberately NOT set - do not add it back.
+      //
+      // Pinning it to `["card"]` turned OFF Stripe's dynamic payment methods, which is
+      // the only thing that surfaces Link and the local methods and lets Stripe order
+      // the wallets per customer. Apple Pay / Google Pay are NOT valid values here -
+      // they are wallet variants of `card`, so `["card"]` never excluded them and can
+      // never be used to add them. On hosted Checkout Stripe does the device/browser
+      // detection itself and needs no domain registration.
+      //
+      // Omitting the parameter hands the choice to the Dashboard, which is what Stripe
+      // recommends ("we recommend that you manage payment methods from the Dashboard").
+      // Stripe still filters by `mode: "subscription"` and by `setup_future_usage`, so a
+      // method that cannot be saved for a recurring plan is excluded automatically.
+      //
+      // `payment_method_types` also stays omitted because Stripe lists it as an
+      // unsupported parameter for Managed Payments Checkout Sessions. The
+      // session opts out of Managed Payments above, so leaving the choice to
+      // the Dashboard remains correct here.
+      //
+      // The installed Stripe SDK (17.x) does not type `managed_payments` on
+      // SessionCreateParams yet, so the intersection below supplies it. The
+      // property still rides in the parameters object, not the request options,
+      // which is where Stripe reads it.
+    } satisfies Stripe.Checkout.SessionCreateParams & {
+      managed_payments: { enabled: boolean };
+    };
+
     let checkoutSession: Stripe.Checkout.Session;
     try {
-      checkoutSession = await stripe.checkout.sessions.create({
-        customer: customerId,
-        // 🔴 Every plan is a subscription now — there is no one-time product left.
-        mode: "subscription",
-        line_items: [{ price: priceId, quantity: 1 }],
-        success_url: `${origin}/account?upgraded=1`,
-        cancel_url: `${origin}/account?cancelled=1`,
-        metadata: { userId, plan: tier, term, cadence, track, ...referralMetadata },
-        subscription_data: {
-          // 🔴 NO `trial_period_days`. The 60-day trial was how the OLD "12 + 2 free"
-          // model delivered its two free months. The annual benefit is now the flat 15%
-          // discount, so a trial on top would be a DOUBLE discount that contradicts the
-          // displayed annual price. Do not reinstate it.
-          metadata: { userId, plan: tier, term, cadence, track, ...referralMetadata },
-        },
-        // Promo-code entry is offered on every plan that has no discount of its own.
-        //
-        // The two are mutually exclusive BY CONSTRUCTION, not by luck: Stripe
-        // rejects `allow_promotion_codes` combined with `discounts`, and
-        // `effectiveDiscount` is non-null only when a coupon actually resolved
-        // (the term coupon, or the referral coupon from the environment). So a
-        // member redeeming a referral code gets the discount and no promo field,
-        // and everyone else gets the promo field and no discount.
-        ...(effectiveDiscount
-          ? { discounts: [effectiveDiscount] }
-          : { allow_promotion_codes: true }),
-        billing_address_collection: "required",
-        customer_update: { address: "auto", name: "auto" },
-        // 🔴 The session must NOT outlive the referral reservation.
-        //
-        // Stripe's default is 24 HOURS, but a RESERVED redemption is released by
-        // the stale sweep after REFERRAL_RESERVATION_TTL_MS. With the default, a
-        // member could reserve a code, abandon for an hour, start a different
-        // checkout (deleting the old row), then pay the stale session — Stripe
-        // honours the discount baked into it while the redemption row is gone, so
-        // the single-use code reads as unused and can be redeemed again.
-        //
-        // Pinning `expires_at` makes the session unpayable before its reservation
-        // can be released. `REFERRAL_RESERVATION_TTL_MS` is deliberately the
-        // larger of the two constants; see the invariant documented next to it.
-        expires_at: Math.floor((Date.now() + REFERRAL_SESSION_TTL_MS) / 1000),
-        // Now for every plan, not just Elite: every plan is recurring.
-        saved_payment_method_options: { payment_method_save: "enabled" },
-        // 🔴 `payment_method_types` is deliberately NOT set — do not add it back.
-        //
-        // Pinning it to `["card"]` turned OFF Stripe's dynamic payment methods, which is
-        // the only thing that surfaces Link and the local methods and lets Stripe order
-        // the wallets per customer. Apple Pay / Google Pay are NOT valid values here —
-        // they are wallet variants of `card`, so `["card"]` never excluded them and can
-        // never be used to add them. On hosted Checkout Stripe does the device/browser
-        // detection itself and needs no domain registration.
-        //
-        // Omitting the parameter hands the choice to the Dashboard, which is what Stripe
-        // recommends ("we recommend that you manage payment methods from the Dashboard").
-        // Stripe still filters by `mode: "subscription"` and by `setup_future_usage`, so a
-        // method that cannot be saved for a recurring plan is excluded automatically.
-        //
-        // It would also be REQUIRED to omit it if Managed Payments were ever enabled —
-        // Stripe lists `payment_method_types` as an unsupported parameter for Managed
-        // Payments Checkout Sessions and says to remove it. (Note: we set the Basil API
-        // version below but never send `managed_payments[enabled]`, so these are ordinary
-        // Checkout Sessions today.)
-      }, {
-        // Managed Payments requires API version 2025-03-31.basil or later for Checkout
-        // Session creation. Deliberately a PER-REQUEST option: the shared getStripe()
-        // client and the webhook client stay on Acacia, because Basil removes
+      checkoutSession = await stripe.checkout.sessions.create(sessionParams, {
+        // The Basil API version is required to send the Managed Payments opt-out.
+        // Deliberately a PER-REQUEST option: the shared getStripe() client and the
+        // webhook client stay on Acacia, because Basil removes
         // invoice.lines[].price, which the webhook's receipt handler reads.
         apiVersion: "2025-03-31.basil",
       });

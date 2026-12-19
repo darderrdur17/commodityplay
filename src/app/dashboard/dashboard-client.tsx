@@ -225,32 +225,9 @@ export function DashboardClient({
 
   const [careerTopicCount, setCareerTopicCount] = useState(0);
   const [salesTopicCount, setSalesTopicCount] = useState(0);
-  const [downloadingStarterPack, setDownloadingStarterPack] = useState(false);
 
   function handleDownloadStarterPack() {
-    setDownloadingStarterPack(true);
-    void (async () => {
-      try {
-        const res = await fetch("/api/starter-pack/bundle");
-        if (!res.ok) {
-          router.push("/starter-pack");
-          return;
-        }
-        const blob = await res.blob();
-        const url = URL.createObjectURL(blob);
-        const anchor = document.createElement("a");
-        anchor.href = url;
-        anchor.download = "CommodityPlay-Starter-Pack.zip";
-        document.body.appendChild(anchor);
-        anchor.click();
-        document.body.removeChild(anchor);
-        URL.revokeObjectURL(url);
-      } catch {
-        router.push("/starter-pack");
-      } finally {
-        setDownloadingStarterPack(false);
-      }
-    })();
+    router.push("/starter-pack");
   }
 
   useEffect(() => {
@@ -651,7 +628,6 @@ export function DashboardClient({
               <Button
                 className="flex-shrink-0"
                 onClick={handleDownloadStarterPack}
-                loading={downloadingStarterPack}
               >
                 {dashboardContent.starterPack.cta} <ArrowRight className="w-4 h-4" />
               </Button>
