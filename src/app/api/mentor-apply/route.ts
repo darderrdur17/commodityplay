@@ -75,7 +75,7 @@ export async function POST(req: NextRequest) {
       published: true,
     });
 
-    void notifyOperatorLead({
+    const notifyResult = await notifyOperatorLead({
       kind: "operator_mentor_apply",
       subject: "New mentor application",
       lines: [
@@ -92,6 +92,9 @@ export async function POST(req: NextRequest) {
         { label: "Mentorship subjects", value: data.tags.join(", ") },
       ],
     });
+    if (!notifyResult.ok) {
+      console.error("[mentor-apply] operator notification was not delivered", notifyResult);
+    }
 
     return NextResponse.json({ ok: true });
   } catch {

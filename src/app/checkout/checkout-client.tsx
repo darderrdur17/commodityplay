@@ -87,7 +87,7 @@ export function CheckoutClient({
   const payInFlight = useRef(false);
 
   const tier: PlanTier = plan === "elite" ? "ELITE" : "PRO";
-  const trackLabel = track === "SALES" ? "Sales" : "Career";
+  const trackLabel = track === "SALES" ? "Sales" : "Learner";
   const tierLabel = tier === "ELITE" ? "Elite" : "Pro";
   const monthly = monthlyRate(track, tier, term);
   const total = termTotal(track, tier, term);
